@@ -2,7 +2,7 @@
 #define GAME_CONTROLLER_H
 
 // ============================================================
-// GameController —— 成员 C（Controller：交互 + 调度）· v4
+// GameController —— 成员 C（Controller：交互 + 调度）· v5
 // 职责：做"桥梁"。接收输入 → 调 Model 改数据 → 让 View 刷新。
 // 铁律：数据流单向，Controller 是 Model 和 View 之间唯一的连接点。
 //
@@ -14,6 +14,13 @@
 //   - 接入 B 的高亮：setSelection(可走格) + setCaptureTargets(可吃格)
 //   - 接入 B 的 MOVE LOG 面板：setMoveLog(每步一行 ASCII)
 //   - 其余（悔棋/人机/棋谱/状态机/动作复用）沿用 v3，详见下
+//
+// v5（按 B 的 v15/v16 View 再对齐 + 商店）：
+//   - B 的状态面板画出了 SAVE/LOAD/UNDO/AI/RESTART 五个按钮，故恢复数据驱动
+//     按钮表（坐标与 Renderer.cpp 的 STATUS_BTNS 一致），快捷键仍共用动作
+//   - 积分制商店：每完成一局 +1 分，满 3 分兑换圣诞皮肤；积分/解锁/装备
+//     存 shop.txt，重开对局不清分。View 只画商店条 + 判 REDEEM/SKIN 命中，
+//     计分、解锁、兑换、持久化全在 Controller；A 的 Model 无需为商店改代码
 // ============================================================
 
 #include <string>
@@ -32,7 +39,7 @@ public:
     GameController(const GameController&) = delete;
     GameController& operator=(const GameController&) = delete;
 
-    // 鼠标像素坐标 → [RESTART 按钮] → [棋盘] 的路由入口
+    // 鼠标像素坐标 → [商店按钮] → [状态面板按钮] → [棋盘] 的路由入口
     void handleClick(int mouseX, int mouseY);
 
     // 主循环：init → 快捷键/鼠标/AI → 推送界面状态 → render → shutdown
@@ -63,6 +70,26 @@ private:
     std::vector<std::string> panellines_;          // MOVE LOG 行（ASCII，最多留 8 条）
     int step_;                                     // 步数（面板 STEP 显示用）
 
+    // ---- v5 商店状态：Controller 拥有，View 只拿显示副本 ----
+    int  shopPoints_;            // 已完成局数换算的积分 0..SHOP_COST
+    bool shopUnlocked_;          // 是否已兑换圣诞皮肤
+    bool shopSkinOn_;            // 当前是否装备圣诞皮肤
+    bool shopScoredThisRound_;   // 本局是否已计分（防止悔棋复活后重复刷分）
+
+    // ---- v5 数据驱动的按钮表：加按钮 = 加一行 ----
+    // 已和 B 的 Renderer.cpp / STATUS_BTNS 完全对齐（英文标签，全大写）。
+    // 顺序必须和下面的 btnid 枚举一致；改动时两边一起改。
+    struct button { int x, y, w, h; const char* label; };
+    static constexpr button BUTTONS[] = {
+        { 620, 612,  68, 40, "SAVE"    },
+        { 696, 612,  68, 40, "LOAD"    },
+        { 696, 660, 144, 40, "RESTART" },
+        { 772, 612,  68, 40, "UNDO"    },
+        { 620, 660,  68, 40, "AI"      },
+    };
+    enum btnid { BTN_SAVE = 0, BTN_LOAD, BTN_RESTART, BTN_UNDO, BTN_AI };
+    bool hitbutton(int btn, int mouseX, int mouseY) const;
+
     // 选中后重算 targets_ / caps_（合法性全问 Model 的 islegalmove）
     void refreshTargets();
 
@@ -87,7 +114,14 @@ private:
     void toggleAi();          // 人机/人人切换（N 键）
     void aiMove();            // 电脑走一步：贪心吃大子，否则随机走
 
+    // ---- v5 商店动作（按钮 + E/K 键共用）----
+    void loadShop();          // 启动时从 shop.txt 读回积分/解锁/装备
+    void saveShop();          // 状态一变就写回 shop.txt
+    void doRedeem();          // 满 3 分兑换：扣 3 分、解锁并自动装备
+    void toggleSkin();        // 已解锁时切换普通/圣诞外观
+
     static constexpr int AI_DELAY_FRAMES = 45;  // AI 思考延迟（约 0.75 秒 @60帧）
+    static constexpr int SHOP_COST       = 3;   // 与 Renderer.cpp 的 SHOP_COST 一致
 };
 
 #endif // GAME_CONTROLLER_H

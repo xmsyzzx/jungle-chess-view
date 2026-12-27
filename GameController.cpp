@@ -1,5 +1,5 @@
 // ============================================================
-// GameController.cpp —— 控制器实现（成员 C）· v4
+// GameController.cpp —— 控制器实现（成员 C）· v5
 // 数据流（唯一正确方向）：
 //   输入(鼠标/键盘/电脑) → doTryMove → game_.trymove(改数据)
 //                        → game_.checkwin / switchturn
@@ -20,6 +20,7 @@
 namespace {
     const char* const SAVE_PATH = "save.txt";   // 存档文件
     const char* const LOG_PATH  = "moves.log";  // 棋谱文件
+    const char* const SHOP_PATH = "shop.txt";   // v5 商店积分/解锁/装备
 
     // 面板行用的等级代号（ASCII，B 的 MOVE LOG 不解析、只展示）
     // 参数写 ::rank：A 的 saveload.h 里有 using namespace std，裸写 rank 会
@@ -37,8 +38,12 @@ namespace {
 GameController::GameController(game& g, renderer& r)
     : phase_(PHASE_PLAYING), game_(g), renderer_(r),
       selx_(-1), sely_(-1), hasselection_(false),
-      aimode_(false), aicooldown_(AI_DELAY_FRAMES), step_(0) {
+      aimode_(false), aicooldown_(AI_DELAY_FRAMES), step_(0),
+      shopPoints_(0), shopUnlocked_(false), shopSkinOn_(false),
+      shopScoredThisRound_(false) {
     // 棋盘初始化（摆子）是 Model 的事，在 game 构造时完成，不归我管。
+    loadShop();                       // 重启程序后积分/解锁状态不丢
+    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // 首帧即正确外观
 }
 
 // ------------------------------------------------------------
@@ -54,6 +59,8 @@ void GameController::run() {
         if (IsKeyPressed(KEY_L)) doLoad();
         if (IsKeyPressed(KEY_U)) doUndo();
         if (IsKeyPressed(KEY_N)) toggleAi();
+        if (IsKeyPressed(KEY_E)) doRedeem();   // v5 兑换（= REDEEM 按钮）
+        if (IsKeyPressed(KEY_K)) toggleSkin(); // v5 换肤（= SKIN 按钮）
 
         // 鼠标：像素坐标交给路由入口
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
@@ -79,7 +86,8 @@ void GameController::run() {
 // （View 不知道 Controller 存在，Controller 主动推、View 只读）
 // ------------------------------------------------------------
 void GameController::pushFrameUI() {
-    renderer_.setMousePos(GetMouseX(), GetMouseY());     // RESTART 悬停反馈
+    renderer_.setMousePos(GetMouseX(), GetMouseY());     // 按钮悬停反馈
+    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // v5 商店显示副本
     renderer_.setctrlinfo(hasselection_, selx_, sely_,
                           aimode_, !undostack_.empty());
     if (hasselection_) {
@@ -90,13 +98,25 @@ void GameController::pushFrameUI() {
 }
 
 // ------------------------------------------------------------
-// 输入路由：RESTART 按钮 → 棋盘
+// 输入路由：商店按钮 → 状态面板按钮 → 棋盘
 // ------------------------------------------------------------
 void GameController::handleClick(int mouseX, int mouseY) {
-    // —— 第 1 层：B 状态面板上画出来的 RESTART 按钮（任何阶段都可用）——
-    if (renderer::hitRestartButton(mouseX, mouseY)) {
-        restartRound();
-        return;
+    // —— 第 0 层：底部商店条的 REDEEM / SKIN（v5，View 只报命中）——
+    if (renderer::hitRedeemButton(mouseX, mouseY)) { doRedeem();   return; }
+    if (renderer::hitSkinButton(mouseX, mouseY))   { toggleSkin(); return; }
+
+    // —— 第 1 层：状态面板五个按钮（任何阶段都可用，数据驱动查表命中）——
+    for (int i = BTN_SAVE; i <= BTN_AI; ++i) {
+        if (hitbutton(i, mouseX, mouseY)) {
+            switch (i) {
+                case BTN_SAVE:    doSave();       break;
+                case BTN_LOAD:    doLoad();       break;
+                case BTN_RESTART: restartRound(); break;
+                case BTN_UNDO:    doUndo();       break;
+                case BTN_AI:      toggleAi();     break;
+            }
+            return;
+        }
     }
 
     // —— 第 2 层：棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
@@ -221,6 +241,16 @@ void GameController::processTurn() {
     if (game_.isover()) {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
+        // v5 计分：一局只在"首次判出胜负"时 +1 分。
+        // shopScoredThisRound_ 保证悔棋把输局救回来再赢不会重复刷分；
+        // 已解锁或已达 3 分后不再累加，界面 POINTS 永远是 0..3。
+        if (!shopScoredThisRound_) {
+            shopScoredThisRound_ = true;
+            if (!shopUnlocked_ && shopPoints_ < SHOP_COST) {
+                ++shopPoints_;
+                saveShop();
+            }
+        }
         phase_ = PHASE_OVER;     // 状态机切换：棋盘冻结，等"再来一局"/读档/悔棋
         // 谁赢不用我画 —— B 的状态面板读 game_.getstate()/getwinner() 显示
     } else {
@@ -239,6 +269,7 @@ void GameController::restartRound() {
     undostack_.clear();          // 棋局重开，旧快照全部作废
     panellines_.clear();
     step_ = 0;
+    shopScoredThisRound_ = false; // 新的一局可以再计 1 分（积分本身不清空）
     phase_ = PHASE_PLAYING;
 
     std::ofstream log(LOG_PATH); // 截断重写棋谱，标记新对局
@@ -262,6 +293,7 @@ void GameController::doLoad() {
         undostack_.clear();      // 读进的局面与旧快照无关
         panellines_.clear();
         step_ = 0;
+        shopScoredThisRound_ = game_.isover(); // 读进已结束的档不重复计分
         phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
 
         std::ofstream log(LOG_PATH);
@@ -342,4 +374,54 @@ void GameController::aiMove() {
 
     const cand& mv = top[GetRandomValue(0, static_cast<int>(top.size()) - 1)];
     doTryMove(mv.fx, mv.fy, mv.tx, mv.ty);
+}
+
+// ------------------------------------------------------------
+// 按钮命中检测：一套代码测状态面板所有按钮（矩形区域）
+// ------------------------------------------------------------
+bool GameController::hitbutton(int btn, int mouseX, int mouseY) const {
+    const button& b = BUTTONS[btn];
+    return mouseX >= b.x && mouseX < b.x + b.w &&
+           mouseY >= b.y && mouseY < b.y + b.h;
+}
+
+// ------------------------------------------------------------
+// v5 积分制商店：完成 3 局 → 兑换圣诞皮肤（雪地 / 冰河 / 圣诞帽）
+// 边界：计分、解锁、兑换、持久化全在 Controller；View 只画商店条，
+//       A 的 Model 完全不用为商店改代码。
+// shop.txt 三个整数：points unlocked skinOn（ASCII，无 BOM）
+// ------------------------------------------------------------
+void GameController::loadShop() {
+    std::ifstream in(SHOP_PATH);
+    int p = 0, u = 0, s = 0;
+    if (in >> p >> u >> s) {
+        shopPoints_   = (p < 0) ? 0 : (p > SHOP_COST ? SHOP_COST : p);
+        shopUnlocked_ = (u != 0);
+        shopSkinOn_   = (s != 0) && shopUnlocked_;   // 没解锁不允许装备
+    }
+    // 读不到 / 格式坏：保持构造函数里的默认值（0 / false / false）
+}
+
+void GameController::saveShop() {
+    std::ofstream out(SHOP_PATH, std::ios::trunc);
+    if (out) {
+        out << shopPoints_ << ' ' << (shopUnlocked_ ? 1 : 0) << ' '
+            << (shopSkinOn_ ? 1 : 0) << '\n';
+    }
+}
+
+void GameController::doRedeem() {
+    if (shopUnlocked_ || shopPoints_ < SHOP_COST) return;  // 条件不足，静默忽略
+    shopPoints_   -= SHOP_COST;      // 消耗 3 分
+    shopUnlocked_  = true;
+    shopSkinOn_    = true;           // 兑换完立刻穿上，不用再点一次
+    saveShop();
+    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // 当帧即生效
+}
+
+void GameController::toggleSkin() {
+    if (!shopUnlocked_) return;
+    shopSkinOn_ = !shopSkinOn_;
+    saveShop();
+    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // 当帧即生效
 }
