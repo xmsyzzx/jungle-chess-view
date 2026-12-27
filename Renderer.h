@@ -88,14 +88,15 @@ using Game  = game;
 using Cell  = cell;
 
 // ============================================================
-//  class Renderer
+//  class renderer (lowercase, matching the group's piece/board/game style;
+//  the Controller forward-declares `class renderer` and main.cpp uses `renderer view`)
 //  Members hold only render resources / temporary presentation state,
 //  never game data. Every Model parameter is const& (low coupling).
 // ============================================================
-class Renderer {
+class renderer {
 public:
-    Renderer();
-    ~Renderer();
+    renderer();
+    ~renderer();
 
     // ---- Window / resource lifecycle (Raylib init lives only here) ----
     void init();
@@ -128,6 +129,10 @@ public:
                       const std::vector<std::pair<int, int> >& legalTargets);
     void clearSelection();
     void setMousePos(int px, int py);     // Used for RESTART hover feedback
+    // [Compat] Controller v3 pushes its own UI state once per frame.
+    // Maps onto the View's selection state and two small status flags;
+    // the View still computes no rules and never writes to the Model.
+    void setctrlinfo(bool hasSel, int x, int y, bool aiMode, bool canUndo);
     // [Optional] Christmas skin: pure presentation switch. The Controller owns
     // points / shop / unlock; the View only swaps terrain and hat textures.
     void setChristmasSkin(bool on);
@@ -153,6 +158,7 @@ public:
 private:
     bool inited_;
     bool xmasOn_;                    // Christmas skin switch (Controller owns it)
+    bool aiMode_, canUndo_;          // Controller UI flags (setctrlinfo)
     bool hasSelection_;
     int  selX_, selY_;
     int  mouseX_, mouseY_;
@@ -172,13 +178,13 @@ private:
     void loadTextures();
     void unloadTextures();
     void drawTerrainCell(const Board& board, int x, int y);  // One terrain cell
-    void drawPieceBadge(int cx, int cy, rank r, side s, float scale = 1.0f);
+    void drawPieceBadge(int cx, int cy, ::rank r, side s, float scale = 1.0f);
     void drawFallbackTerrain(int px, int py, int kind);       // Missing texture fallback
     void drawRestartButton();                                // Status-panel button
 
     // ---- Pure presentation animation (private cache, never touches Model) ----
-    struct PieceSnap { int x, y; rank r; side s; };
-    struct MoveAnim  { int fx, fy, tx, ty; rank r; side s; double t0; };
+    struct PieceSnap { int x, y; ::rank r; side s; };
+    struct MoveAnim  { int fx, fy, tx, ty; ::rank r; side s; double t0; };
     std::vector<PieceSnap> prevSnap_;   // Read-only snapshot of previous frame
     std::vector<MoveAnim>  anims_;      // Move animations in flight
     bool snapReady_;
@@ -207,8 +213,11 @@ private:
     void ensureConsoleGrid();
 #endif
 
-    static std::string pieceLabel(rank r);   // English letter for the animal
-    static std::string rankNumber(rank r);   // Strength number 1..8
+    static std::string pieceLabel(::rank r);   // English letter for the animal
+    static std::string rankNumber(::rank r);   // Strength number 1..8
 };
+
+// Backwards-compatible CamelCase alias for older docs / callers.
+using Renderer = renderer;
 
 #endif  // RENDERER_H

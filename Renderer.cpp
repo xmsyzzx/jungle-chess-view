@@ -7,7 +7,7 @@
 //   2. No new / delete on pieces; the Model owns their lifetime
 //   3. River / trap / den come from board.iswater/istrap/isden, never hardcoded
 //   4. Red vs blue comes from piece->getside(), no magic numbers
-//   5. Window, texture and audio init live only in Renderer::init()
+//   5. Window, texture and audio init live only in renderer::init()
 //
 //  Visual tone: bright, low-saturation neutrals (cream / mist blue / clay /
 //               sage green), matching the textures in assets/; rounded cards,
@@ -204,19 +204,20 @@ bool inBounds(int x, int y) { return x >= 0 && x < 7 && y >= 0 && y < 9; }
 }  // namespace (anonymous)
 
 // Out-of-class definitions of static const int (C++11/14 odr-use)
-const int Renderer::COLS;
-const int Renderer::ROWS;
-const int Renderer::CELL;
-const int Renderer::BOARD_X;
-const int Renderer::BOARD_Y;
-const int Renderer::WINDOW_W;
-const int Renderer::WINDOW_H;
+const int renderer::COLS;
+const int renderer::ROWS;
+const int renderer::CELL;
+const int renderer::BOARD_X;
+const int renderer::BOARD_Y;
+const int renderer::WINDOW_W;
+const int renderer::WINDOW_H;
 
 // ============================================================
 //  Constructor / destructor / lifecycle
 // ============================================================
-Renderer::Renderer()
-    : inited_(false), xmasOn_(false), hasSelection_(false), selX_(-1), selY_(-1),
+renderer::renderer()
+    : inited_(false), xmasOn_(false), aiMode_(false), canUndo_(false),
+      hasSelection_(false), selX_(-1), selY_(-1),
       mouseX_(-1), mouseY_(-1)
 #ifdef RENDERER_USE_RAYLIB
     , grassOK_(false), waterOK_(false), woodOK_(false), throneOK_(false)
@@ -239,10 +240,10 @@ Renderer::Renderer()
 #endif
 }
 
-Renderer::~Renderer() { shutdown(); }
+renderer::~renderer() { shutdown(); }
 
 #ifdef RENDERER_USE_RAYLIB
-void Renderer::loadTextures() {
+void renderer::loadTextures() {
     texGrass_ = LoadTexture(ASSET_GRASS);
     texWater_ = LoadTexture(ASSET_WATER);
     texWood_  = LoadTexture(ASSET_WOOD);
@@ -276,7 +277,7 @@ void Renderer::loadTextures() {
     if (hatOK_) SetTextureFilter(texHat_, TEXTURE_FILTER_POINT);
 }
 
-void Renderer::unloadTextures() {
+void renderer::unloadTextures() {
     if (grassOK_) UnloadTexture(texGrass_);
     if (waterOK_) UnloadTexture(texWater_);
     if (woodOK_)  UnloadTexture(texWood_);
@@ -291,7 +292,7 @@ void Renderer::unloadTextures() {
 }
 #endif
 
-void Renderer::init() {
+void renderer::init() {
     if (inited_) return;
 #ifdef RENDERER_USE_RAYLIB
     InitWindow(WINDOW_W, WINDOW_H, "Jungle Chess - View (Renderer)");
@@ -313,7 +314,7 @@ void Renderer::init() {
     inited_ = true;
 }
 
-void Renderer::shutdown() {
+void renderer::shutdown() {
     if (!inited_) return;
 #ifdef RENDERER_USE_RAYLIB
     unloadTextures();             // must precede CloseWindow (GL context dies after)
@@ -330,7 +331,7 @@ void Renderer::shutdown() {
     inited_ = false;
 }
 
-bool Renderer::shouldClose() const {
+bool renderer::shouldClose() const {
     if (!inited_) return true;
 #ifdef RENDERER_USE_RAYLIB
     return WindowShouldClose();
@@ -342,15 +343,15 @@ bool Renderer::shouldClose() const {
 // ============================================================
 //  Utility functions
 // ============================================================
-std::string Renderer::pieceLabel(rank r) { return labelOf(r); }
-std::string Renderer::rankNumber(rank r) { return numberOf(r); }
+std::string renderer::pieceLabel(rank r) { return labelOf(r); }
+std::string renderer::rankNumber(rank r) { return numberOf(r); }
 
-void Renderer::cellToPixel(int x, int y, int& px, int& py) {
+void renderer::cellToPixel(int x, int y, int& px, int& py) {
     px = BOARD_X + x * CELL;
     py = BOARD_Y + y * CELL;
 }
 
-bool Renderer::pixelToCell(int px, int py, int& x, int& y) {
+bool renderer::pixelToCell(int px, int py, int& x, int& y) {
     if (px < BOARD_X || py < BOARD_Y) return false;
     int cx = (px - BOARD_X) / CELL;
     int cy = (py - BOARD_Y) / CELL;
@@ -361,38 +362,50 @@ bool Renderer::pixelToCell(int px, int py, int& x, int& y) {
 
 // v9: RESTART is the only clickable area in the status panel. The View only
 // reports the hit; resetting the game is the Controller / Model's job.
-bool Renderer::hitRestartButton(int px, int py) {
+bool renderer::hitRestartButton(int px, int py) {
     return px >= RESTART_X && px <= RESTART_X + RESTART_W &&
            py >= RESTART_Y && py <= RESTART_Y + RESTART_H;
 }
 // v8: SAVE / LOAD options were removed. These no-ops exist only so old
 // Controller calls still link; they always return false.
-bool Renderer::hitSaveButton(int px, int py) { (void)px; (void)py; return false; }
-bool Renderer::hitLoadButton(int px, int py) { (void)px; (void)py; return false; }
+bool renderer::hitSaveButton(int px, int py) { (void)px; (void)py; return false; }
+bool renderer::hitLoadButton(int px, int py) { (void)px; (void)py; return false; }
 
-void Renderer::setSelection(int x, int y,
+void renderer::setSelection(int x, int y,
                             const std::vector<std::pair<int, int> >& legalTargets) {
     selX_ = x; selY_ = y;
     targets_ = legalTargets;      // display copy only, never written back to Model
     capTargets_.clear();          // clear stale capture marks from the last selection
     hasSelection_ = true;
 }
-void Renderer::clearSelection() {
+void renderer::clearSelection() {
     hasSelection_ = false;
     selX_ = selY_ = -1;
     targets_.clear();
     capTargets_.clear();
 }
-void Renderer::setMousePos(int px, int py) { mouseX_ = px; mouseY_ = py; }
+void renderer::setMousePos(int px, int py) { mouseX_ = px; mouseY_ = py; }
+
+// [Compat] Controller v3 pushes its own UI state once per frame. Reuse the
+// View's selection state so the selected piece still highlights, and keep the
+// two extra flags for the status panel. No rules, no Model writes.
+void renderer::setctrlinfo(bool hasSel, int x, int y, bool aiMode, bool canUndo) {
+    hasSelection_ = hasSel;
+    selX_ = hasSel ? x : -1;
+    selY_ = hasSel ? y : -1;
+    if (!hasSel) { targets_.clear(); capTargets_.clear(); }
+    aiMode_  = aiMode;
+    canUndo_ = canUndo;
+}
 
 // v14: pure presentation switch. No points, no shop, no unlock state here -
 // that belongs to the Controller / Model; the View only swaps textures.
-void Renderer::setChristmasSkin(bool on) { xmasOn_ = on; }
+void renderer::setChristmasSkin(bool on) { xmasOn_ = on; }
 
-void Renderer::setCaptureTargets(const std::vector<std::pair<int, int> >& capTargets) {
+void renderer::setCaptureTargets(const std::vector<std::pair<int, int> >& capTargets) {
     capTargets_ = capTargets;     // display copy only, no rules, no Model writes
 }
-void Renderer::setMoveLog(const std::vector<std::string>& lines) {
+void renderer::setMoveLog(const std::vector<std::string>& lines) {
     moveLog_ = lines;             // display copy only, the View does not parse it
 }
 
@@ -400,7 +413,7 @@ void Renderer::setMoveLog(const std::vector<std::string>& lines) {
 //  Flat-colour fallback when textures are missing
 // ============================================================
 #ifdef RENDERER_USE_RAYLIB
-void Renderer::drawFallbackTerrain(int px, int py, int kind) {
+void renderer::drawFallbackTerrain(int px, int py, int kind) {
     Color c;
     switch (kind) {
         case 1: c = C_BLUE; break;
@@ -415,7 +428,7 @@ void Renderer::drawFallbackTerrain(int px, int py, int kind) {
 // ------------------------------------------------------------
 //  One terrain cell: texture + procedural ripples / grass / trap / den
 // ------------------------------------------------------------
-void Renderer::drawTerrainCell(const Board& board, int x, int y) {
+void renderer::drawTerrainCell(const Board& board, int x, int y) {
     int px, py;
     cellToPixel(x, y, px, py);
 
@@ -554,7 +567,7 @@ void Renderer::drawTerrainCell(const Board& board, int x, int y) {
 // ============================================================
 //  drawBoard - 9 rows x 7 cols grid + river + traps + dens
 // ============================================================
-void Renderer::drawBoard(const Board& board) {
+void renderer::drawBoard(const Board& board) {
 #ifdef RENDERER_USE_RAYLIB
     // Rounded cream card + thin warm-grey border (light, does not darken)
     Rectangle shadow = { (float)(BOARD_X - 16), (float)(BOARD_Y - 16),
@@ -601,7 +614,7 @@ void Renderer::drawBoard(const Board& board) {
 //  drawPieces - living pieces only, red/blue from getside()
 // ============================================================
 #ifdef RENDERER_USE_RAYLIB
-void Renderer::drawPieceBadge(int cx, int cy, rank r, side s, float scale) {
+void renderer::drawPieceBadge(int cx, int cy, rank r, side s, float scale) {
     Color fill = (s == RED) ? C_RED : C_BLUE;
     Color edge = (s == RED) ? C_RED_EDGE : C_BLUE_EDGE;
     const float k = (scale > 0.1f) ? scale : 1.0f;
@@ -662,7 +675,7 @@ void Renderer::drawPieceBadge(int cx, int cy, rank r, side s, float scale) {
 //  Presentation animation: compare read-only snapshots of adjacent frames,
 //  interpolate the drawing; the Model still owns the pieces, we only add a visual transition.
 // ------------------------------------------------------------
-void Renderer::collectSnapshot(const Board& board, std::vector<PieceSnap>& out) {
+void renderer::collectSnapshot(const Board& board, std::vector<PieceSnap>& out) {
     out.clear();
     for (int y = 0; y < ROWS; ++y) {
         for (int x = 0; x < COLS; ++x) {
@@ -679,7 +692,7 @@ void Renderer::collectSnapshot(const Board& board, std::vector<PieceSnap>& out) 
 // Pick one of the six short move sounds using only read-only board queries.
 // Priority: capture > den coronation > trap > river dash > swimming > grass step.
 // This is presentation classification, not rule evaluation: no Model writes.
-int Renderer::classifyMove(const Board& board, const MoveAnim& an, bool captured) {
+int renderer::classifyMove(const Board& board, const MoveAnim& an, bool captured) {
     if (captured) return SFX_CAPTURE;                 // short tuned "ao-wu"
     if (board.isden(an.tx, an.ty)) return SFX_DEN;   // "deng deng deng deng" coronation
     if (board.istrap(an.tx, an.ty)) return SFX_TRAP; // metal clamp snap
@@ -698,13 +711,13 @@ int Renderer::classifyMove(const Board& board, const MoveAnim& an, bool captured
     return SFX_STEP;                                  // bouncy "chu"
 }
 
-void Renderer::playMoveSfx(int idx) {
+void renderer::playMoveSfx(int idx) {
     if (!audioOK_ || idx < 0 || idx >= SFX_COUNT || !moveSfxOK_[idx]) return;
     PlaySound(moveSfx_[idx]);
 }
 #endif
 
-void Renderer::detectMoves(const Board& board, const std::vector<PieceSnap>& cur) {
+void renderer::detectMoves(const Board& board, const std::vector<PieceSnap>& cur) {
     if (!snapReady_) { prevSnap_ = cur; snapReady_ = true; return; }
 
     // Too many differences (load / new game): skip the glide, avoid chaos
@@ -746,17 +759,17 @@ void Renderer::detectMoves(const Board& board, const std::vector<PieceSnap>& cur
     prevSnap_ = cur;
 }
 
-bool Renderer::isAnimatingTo(int x, int y) const {
+bool renderer::isAnimatingTo(int x, int y) const {
     for (std::size_t i = 0; i < anims_.size(); ++i)
         if (anims_[i].tx == x && anims_[i].ty == y) return true;
     return false;
 }
 
-float Renderer::liftOffset() const {
+float renderer::liftOffset() const {
     return 11.0f + static_cast<float>(std::sin(GetTime() * 3.0)) * 2.0f; // breathing float
 }
 
-void Renderer::drawAnimations() {
+void renderer::drawAnimations() {
     const double now = GetTime();
     const double DUR = 0.34;
     for (std::size_t i = 0; i < anims_.size(); ) {
@@ -780,7 +793,7 @@ void Renderer::drawAnimations() {
 // Parameters match .preview/make_confetti.py (36 items, 380x210 centred strip,
 // 24 frames x 80ms = 1.92s per loop),
 // Fully procedural: no texture, no characters, no Model changes.
-void Renderer::drawConfetti(float t, float appear) {
+void renderer::drawConfetti(float t, float appear) {
     if (appear <= 0.0f) return;
     const float PI = 3.14159265f;
     const int cx = BOARD_X + COLS * CELL / 2;
@@ -858,7 +871,7 @@ void Renderer::drawConfetti(float t, float appear) {
 // then display only (card shadow / outline / corner stars / text rules / halos / dots /
 // falling confetti / sparkles / text pop-in),
 // and play the victory tune once; no Model changes at any point.
-void Renderer::drawWinOverlay(const Game& game) {
+void renderer::drawWinOverlay(const Game& game) {
     if (!game.isover()) { wasOver_ = false; return; }
     const double now = GetTime();
     if (!wasOver_) {
@@ -944,7 +957,7 @@ void Renderer::drawWinOverlay(const Game& game) {
 }
 #endif
 
-void Renderer::drawPieces(const Board& board) {
+void renderer::drawPieces(const Board& board) {
 #ifndef RENDERER_USE_RAYLIB
     ensureConsoleGrid();
 #endif
@@ -981,12 +994,12 @@ void Renderer::drawPieces(const Board& board) {
 // ============================================================
 //  drawSelection - highlighting (no rule evaluation)
 // ============================================================
-void Renderer::drawSelection(const Board& board, int x, int y) {
+void renderer::drawSelection(const Board& board, int x, int y) {
     const std::vector<std::pair<int, int> > empty;
     drawSelection(board, x, y, empty);
 }
 
-void Renderer::drawSelection(const Board& board, int x, int y,
+void renderer::drawSelection(const Board& board, int x, int y,
                              const std::vector<std::pair<int, int> >& legalTargets) {
     (void)board;   // Coordinates only: the View does not read the Model here
 #ifdef RENDERER_USE_RAYLIB
@@ -1055,7 +1068,7 @@ void Renderer::drawSelection(const Board& board, int x, int y,
 }
 
 // Compatibility overload drawSelection(const Cell&) from the detailed PDF
-void Renderer::drawSelection(const Cell& cell) {
+void renderer::drawSelection(const Cell& cell) {
     if (!cell.p || !cell.p->isalive()) return;
     const int x = cell.p->getx(), y = cell.p->gety();
 #ifdef RENDERER_USE_RAYLIB
@@ -1076,7 +1089,7 @@ void Renderer::drawSelection(const Cell& cell) {
 //  Status-panel RESTART button (English only, hit test in hitRestartButton)
 // ============================================================
 #ifdef RENDERER_USE_RAYLIB
-void Renderer::drawRestartButton() {
+void renderer::drawRestartButton() {
     const bool hover = hitRestartButton(mouseX_, mouseY_);
     Rectangle shadow = { (float)(RESTART_X + 2), (float)(RESTART_Y + 4),
                          (float)RESTART_W, (float)RESTART_H };
@@ -1107,7 +1120,7 @@ void Renderer::drawRestartButton() {
 // ============================================================
 //  drawUI - turn / result / step / selected / last move / move log
 // ============================================================
-void Renderer::drawUI(const Game& game, int stepCount) {
+void renderer::drawUI(const Game& game, int stepCount) {
     const std::string turn  = sideText(game.getcurrentside());
     const std::string state = stateText(game.getstate());
     const std::string step  = (stepCount < 0) ? "-" : std::to_string(stepCount);
@@ -1163,6 +1176,8 @@ void Renderer::drawUI(const Game& game, int stepCount) {
                   std::to_string(targets_.size() - capTargets_.size()) +
                   "  CAP " + std::to_string(capTargets_.size());
     }
+    if (aiMode_)  selLine += "  AI";        // Controller UI flags (setctrlinfo)
+    if (canUndo_) selLine += "  UNDO";
     DrawText(selLine.c_str(), LOG_X, BOARD_Y + 328, 16, C_TEXT);
 
     DrawText("LAST MOVE", LOG_X, BOARD_Y + 368, 14, cLab);
@@ -1209,7 +1224,7 @@ void Renderer::drawUI(const Game& game, int stepCount) {
 //  render - main entry, calls the above in order (for Controller::run())
 //  Note: the graphical backend owns BeginDrawing / EndDrawing; C must not wrap them.
 // ============================================================
-void Renderer::render(const Game& game, int stepCount) {
+void renderer::render(const Game& game, int stepCount) {
     if (!inited_) return;
     const Board& board = game.getboard(); // read-only board reference
 
@@ -1265,7 +1280,7 @@ void Renderer::render(const Game& game, int stepCount) {
 }
 
 #ifndef RENDERER_USE_RAYLIB
-void Renderer::ensureConsoleGrid() {
+void renderer::ensureConsoleGrid() {
     if (consoleGrid_.size() != static_cast<std::size_t>(ROWS))
         consoleGrid_.assign(ROWS, std::vector<std::string>(COLS, pad7(".")));
 }
