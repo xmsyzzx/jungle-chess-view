@@ -33,7 +33,7 @@ bool humanpicker::nextmove(int& fx, int& fy, int& tx, int& ty) {
 aigreedy::aigreedy(const game& g) : game_(g) {}
 
 void aigreedy::reset() {
-    cooldown_ = 45;
+    cooldown_ = THINK_FRAMES;
 }
 
 bool aigreedy::nextmove(int& fx, int& fy, int& tx, int& ty) {
@@ -82,5 +82,6 @@ bool aigreedy::nextmove(int& fx, int& fy, int& tx, int& ty) {
 
     const cand& mv = top[rand() % top.size()];   // 随机性够用，不引入额外依赖
     fx = mv.fx; fy = mv.fy; tx = mv.tx; ty = mv.ty;
+    cooldown_ = THINK_FRAMES;    // 出手后重新装填冷却：下一轮"你走 → 稍等 → 我走"
     return true;
 }

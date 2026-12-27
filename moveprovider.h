@@ -35,15 +35,17 @@ private:
 
 // ---------- 策略二：电脑出招者（蓝方）----------
 // 贪心：能吃就吃最大的子；不能吃就从合法着法里随机挑一步。
-// 只在"轮到蓝方且棋局未结束"时出手，自带帧计时的思考冷却。
+// 出手节奏：轮到自己后先"思考" THINK_FRAMES 帧再落子；
+// 每次出手后自动重新装填冷却，所以"你走一步 → 稍等 → 电脑再走"。
 class aigreedy : public moveprovider {
 public:
     explicit aigreedy(const game& g);
     void reset();                                  // 重新开始冷却计时
     bool nextmove(int& fx, int& fy, int& tx, int& ty) override;
 private:
+    static const int THINK_FRAMES = 60;            // 思考延迟（约 1 秒 @60帧）
     const game& game_;
-    int cooldown_ = 45;                            // 约 0.75 秒 @60帧
+    int cooldown_ = THINK_FRAMES;                  // 出手倒计时（帧）
 };
 
 #endif // MOVE_PROVIDER_H

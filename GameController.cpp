@@ -1,27 +1,29 @@
 // ============================================================
-// GameController.cpp —— 控制器实现（成员 C）· v5
+// GameController.cpp —— 控制器实现（成员 C）· v6
 // 数据流（唯一正确方向）：
-//   出招者(人类/电脑) → movePhase → doTryMove → game_.trymove(改数据)
-//                     → game_.checkwin / switchturn
-//                     → renderer_.render(game_)（刷新显示）
+//   菜单：鼠标 → handleMenuClick → startRound(定人机模式)
+//   对局：出招者(人类/电脑) → movePhase → doTryMove → game_.trymove(改数据)
+//         → game_.checkwin / switchturn → renderer_.render(game_)（刷新）
+//   技能：1/2 键瞄准 → 点己方兽 → game_.useskill（校验全在 Model）
 // ============================================================
 #include "GameController.h"
 
 // .cpp 里需要完整定义，包含真实头文件
-#include "game.h"       // game：trymove / islegalmove / caneat / checkwin / restart
+#include "game.h"       // game：trymove/islegalmove/caneat/checkwin/restart/useskill/usesleft
 #include "board.h"      // board：pieceat
 #include "piece.h"      // piece：getside / isalive / getrank / name()（多态）
-#include "saveload.h"   // saveload：save / load（文件 I/O：存读档 + 悔棋快照）
-#include "renderer.h"   // B 的 renderer：init/render/pixelToCell/hitRestartButton/setctrlinfo...
-#include "raylib.h"     // 仅输入轮询（窗口归 B 管）。注意：必须放在 renderer.h 之后，
-                        // renderer.h 里已 #undef 掉 raylib 的 RED/BLUE/PI 宏，避免撞 A 的枚举
+#include "skill.h"      // skillid：SKILL_SHIELD / SKILL_POWER
+#include "saveload.h"   // saveload：save / load（存读档 + 悔棋快照，V2 格式含技能状态）
+#include "renderer.h"   // B 的 renderer：render/renderMenu/hit*Button/setctrlinfo/setshopinfo...
+#include "raylib.h"     // 输入轮询与 SetExitKey（窗口归 B 管）。必须放 renderer.h 之后：
+                        // renderer.h 已 #undef raylib 的 RED/BLUE/PI 宏，避免撞 A 的枚举
 #include <fstream>      // 棋谱 moves.log
 
 namespace {
     const char* const SAVE_PATH = "save.txt";   // 存档文件
     const char* const LOG_PATH  = "moves.log";  // 棋谱文件
 
-    // 面板行用的等级代号（ASCII，B 的 MOVE LOG 不解析、只展示）
+    // 面板行用的等级代号（ASCII，B 的 MOVE LOG 只展示不解析）
     // 参数写 ::rank：A 的 saveload.h 里有 using namespace std，裸写 rank 会
     // 和 std::rank（<type_traits>）撞名（MSVC C2872）
     const char* rankCode(::rank r) {
@@ -32,14 +34,20 @@ namespace {
             case LION:     return "L";  default:       return "E";
         }
     }
+
+    // ---- Controller 自有的商店规则（B 的 v16 约定：积分归属 Controller）----
+    const int WIN_POINTS  = 3;   // 赢一局
+    const int LOSE_POINTS = 1;   // 输一局
+    const int SHOP_COST   = 6;   // 兑换圣诞皮肤所需积分
 }
 
 GameController::GameController(game& g, renderer& r)
-    : phase_(PHASE_PLAYING), game_(g), renderer_(r),
-      human_(), bot_(g),
-      aimode_(false), xmas_(false), stuckframes_(0),
+    : phase_(PHASE_MENU), menu_page_(0), game_(g), renderer_(r),
+      human_(), bot_(g), aimode_(false),
+      skillarmed_(-1),
+      points_(0), unlocked_(false), equipped_(false), quit_(false),
       selx_(-1), sely_(-1), hasselection_(false),
-      step_(0) {
+      step_(0), stuckframes_(0) {
     // 棋盘初始化（摆子）是 Model 的事，在 game 构造时完成，不归我管。
 }
 
@@ -47,31 +55,45 @@ GameController::GameController(game& g, renderer& r)
 //  主循环四相
 // ============================================================
 void GameController::run() {
-    renderer_.init();                        // 窗口/纹理/音频只在 View 里初始化
-    while (!renderer_.shouldClose()) {
-        inputPhase();                        // 1. 收输入
-        movePhase();                         // 2. 出招 → 统一走子管道
-        uiPhase();                           // 3. 推送界面状态
-        viewPhase();                         // 4. 渲染
+    renderer_.init();
+    // raylib 默认按 ESC 直接关窗，而 B 的 v17 约定"ESC 返回菜单"——
+    // 输入归 Controller 管，这里关掉默认退出键，ESC 改由 inputPhase 处理。
+    // （B 后续可挪进 renderer::init，届时此行删除即可）
+    SetExitKey(0);
+
+    while (!renderer_.shouldClose() && !quit_) {
+        inputPhase();    // 1. 收输入
+        movePhase();     // 2. 出招 → 统一走子管道（仅对局中）
+        uiPhase();       // 3. 推送界面状态
+        viewPhase();     // 4. 渲染（菜单页 / 对局页）
     }
-    renderer_.shutdown();                    // 析构里也会兜底调用（幂等）
+    renderer_.shutdown();    // 析构里也会兜底调用（幂等）
 }
 
 // ------------------------------------------------------------
-// 相 1：收输入。键盘走查表（加快捷键 = 加一行），鼠标走路由。
+// 相 1：收输入。ESC 回菜单；键位表只在对局画面生效；鼠标交路由。
 // ------------------------------------------------------------
 void GameController::inputPhase() {
-    // 数据驱动的键位表：{按键, 动作函数}
+    if (IsKeyPressed(KEY_ESCAPE) && phase_ != PHASE_MENU) {
+        backToMenu();
+        return;
+    }
+
+    // 数据驱动的键位表：{按键, 动作函数}——加快捷键 = 加一行
     static const struct hotkey { int key; void (GameController::*fn)(); } HOTKEYS[] = {
-        { KEY_R, &GameController::restartRound },
-        { KEY_S, &GameController::doSave       },
-        { KEY_L, &GameController::doLoad       },
-        { KEY_U, &GameController::doUndo       },
-        { KEY_N, &GameController::toggleAi     },
-        { KEY_X, &GameController::toggleSkin   },
+        { KEY_R,     &GameController::restartRound },
+        { KEY_S,     &GameController::doSave       },
+        { KEY_L,     &GameController::doLoad       },
+        { KEY_U,     &GameController::doUndo       },
+        { KEY_N,     &GameController::toggleAi     },
+        { KEY_X,     &GameController::toggleSkin   },
+        { KEY_ONE,   &GameController::armShield    },   // 技能 1：金钟罩
+        { KEY_TWO,   &GameController::armPower     },   // 技能 2：神兵附体
     };
-    for (const hotkey& h : HOTKEYS)
-        if (IsKeyPressed(h.key)) (this->*h.fn)();
+    if (phase_ != PHASE_MENU) {
+        for (const hotkey& h : HOTKEYS)
+            if (IsKeyPressed(h.key)) (this->*h.fn)();
+    }
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         handleClick(GetMouseX(), GetMouseY());
@@ -79,7 +101,7 @@ void GameController::inputPhase() {
 }
 
 // ------------------------------------------------------------
-// 相 2：出招。Controller 不关心对面是人还是电脑 ——
+// 相 2：出招。Controller 不关心对面是人还是电脑——
 // 按模式与当前回合选出招者，问它要一手棋，交给统一管道。
 // ------------------------------------------------------------
 void GameController::movePhase() {
@@ -97,7 +119,7 @@ void GameController::movePhase() {
     }
 
     // 人机模式下电脑迟迟不出手（理论上只在"蓝方被困死"发生）
-    // → 请 Model 判胜负，避免死循环（Provider 只产棋不判胜负，分工如此）
+    // → 请 Model 判胜负（Provider 只产棋不判胜负，分工如此）
     if (aimode_ && game_.getcurrentside() == BLUE && ++stuckframes_ > 120) {
         game_.checkwin();
         stuckframes_ = 0;
@@ -113,38 +135,55 @@ void GameController::movePhase() {
 // 相 3：推送界面状态。Controller 主动推、View 只读不回传。
 // ------------------------------------------------------------
 void GameController::uiPhase() {
-    renderer_.setMousePos(GetMouseX(), GetMouseY());     // RESTART 悬停反馈
-    renderer_.setctrlinfo(hasselection_, selx_, sely_,
-                          aimode_, !undostack_.empty());
-    if (hasselection_) {
-        renderer_.setSelection(selx_, sely_, targets_);  // 软绿框：可走
-        renderer_.setCaptureTargets(caps_);              // 橙色双圈：可吃
+    renderer_.setMousePos(GetMouseX(), GetMouseY());     // 按钮悬停反馈
+    renderer_.setshopinfo(points_, unlocked_, equipped_); // 商店条（v16）
+    renderer_.setChristmasSkin(equipped_);                // 皮肤开关归 Controller
+
+    if (phase_ == PHASE_PLAYING || phase_ == PHASE_OVER) {
+        renderer_.setctrlinfo(hasselection_, selx_, sely_,
+                              aimode_, !undostack_.empty());
+        if (hasselection_) {
+            renderer_.setSelection(selx_, sely_, targets_);   // 软绿框：可走
+            renderer_.setCaptureTargets(caps_);               // 橙色双圈：可吃
+        }
+        renderer_.setMoveLog(panellines_);                    // MOVE LOG 面板
     }
-    renderer_.setMoveLog(panellines_);                   // MOVE LOG 面板
-    renderer_.setChristmasSkin(xmas_);                   // 皮肤开关归 Controller
 }
 
 // ------------------------------------------------------------
-// 相 4：渲染。
+// 相 4：渲染。菜单页调 renderMenu 替代 render（B 的 v17 约定）。
 // ------------------------------------------------------------
 void GameController::viewPhase() {
-    renderer_.render(game_, step_);
+    if (phase_ == PHASE_MENU) {
+        renderer_.renderMenu(menu_page_);
+    } else {
+        renderer_.render(game_, step_);
+    }
 }
 
-// ------------------------------------------------------------
-// 输入路由：RESTART 按钮 → 棋盘
-// ------------------------------------------------------------
+// ============================================================
+//  输入路由：菜单页 / 面板按钮 / 商店条 / 棋盘
+// ============================================================
 void GameController::handleClick(int mouseX, int mouseY) {
-    // —— 第 1 层：B 状态面板上画出来的 RESTART 按钮（任何阶段都可用）——
-    if (renderer::hitRestartButton(mouseX, mouseY)) {
-        restartRound();
+    if (phase_ == PHASE_MENU) {
+        handleMenuClick(mouseX, mouseY);
         return;
     }
 
-    // —— 第 2 层：棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
+    // —— 对局画面：状态面板五按钮（v15，命中检测归 B，动作归我）——
+    if (renderer::hitSaveButton(mouseX, mouseY))    { doSave();       return; }
+    if (renderer::hitLoadButton(mouseX, mouseY))    { doLoad();       return; }
+    if (renderer::hitUndoButton(mouseX, mouseY))    { doUndo();       return; }
+    if (renderer::hitAiButton(mouseX, mouseY))      { toggleAi();     return; }
+    if (renderer::hitRestartButton(mouseX, mouseY)) { restartRound(); return; }
+
+    // —— 商店条两按钮（v16）：REDEEM 兑换 / SKIN 装备切换 ——
+    if (renderer::hitRedeemButton(mouseX, mouseY))  { redeem();       return; }
+    if (renderer::hitSkinButton(mouseX, mouseY))    { toggleSkin();   return; }
+
+    // —— 棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
     if (phase_ == PHASE_OVER) return;
 
-    // —— 第 3 层：像素 → 格子（B 的静态换算：CELL=72，棋盘偏移 60,60）——
     int gx, gy;
     if (!renderer::pixelToCell(mouseX, mouseY, gx, gy)) return;  // 棋盘外忽略
 
@@ -152,11 +191,62 @@ void GameController::handleClick(int mouseX, int mouseY) {
 }
 
 // ------------------------------------------------------------
-// 人类的核心交互（开工清单第四节定死的流程）：
-//   未选中 → 只选"当前回合那方"的兽
-//   已选中 → 点自己另一只兽=改选；点目标格=投喂 humanpicker；点已选兽=取消
+// 菜单页按钮路由（Controller 拥有菜单页与模式，View 只画只报命中）
+// ------------------------------------------------------------
+void GameController::handleMenuClick(int mouseX, int mouseY) {
+    if (menu_page_ == renderer::MENU_TITLE) {
+        if (renderer::hitMenuStart(mouseX, mouseY))       { menu_page_ = renderer::MENU_MODE;  return; }
+        if (renderer::hitMenuSkinNormal(mouseX, mouseY))        { equipSkin(false); return; }
+        if (renderer::hitMenuSkinXmas(mouseX, mouseY))          { equipSkin(true);  return; }   // 未解锁则忽略
+        if (renderer::hitMenuQuit(mouseX, mouseY))              { quit_ = true;     return; }
+    } else { // MENU_MODE 选模式页
+        if (renderer::hitMenuPvp(mouseX, mouseY))               { startRound(false); return; }  // 双人热座
+        if (renderer::hitMenuPve(mouseX, mouseY))               { startRound(true);  return; }  // 人机对战
+        if (renderer::hitMenuBack(mouseX, mouseY))              { menu_page_ = renderer::MENU_TITLE; return; }
+    }
+}
+
+// ============================================================
+//  技能释放：1/2 键瞄准，点己方活兽施放
+//  合法性 / 次数 / 同兽重复挂同类 buff 的校验全部在 Model（useskill），
+//  Controller 只负责把"用户的意图"送到，失败了静默解除瞄准。
+// ============================================================
+void GameController::armShield() { armSkill(SKILL_SHIELD); }
+void GameController::armPower()  { armSkill(SKILL_POWER); }
+
+void GameController::armSkill(int id) {
+    if (phase_ != PHASE_PLAYING) return;
+    if (game_.usesleft(game_.getcurrentside()) <= 0) return;   // 没次数，不进瞄准
+    skillarmed_ = (skillarmed_ == id) ? -1 : id;               // 再按一次 = 取消
+    hasselection_ = false;                                     // 与选子互斥
+    targets_.clear(); caps_.clear();
+    human_.clear();
+}
+
+// ------------------------------------------------------------
+// 人类的核心交互：先处理技能瞄准，再走选子/换选/走子流程
 // ------------------------------------------------------------
 void GameController::onCellClicked(int x, int y) {
+    // —— 技能瞄准模式：点己方活兽 → 施放（成败都解除瞄准，不卡死）——
+    if (skillarmed_ >= 0) {
+        piece* p = game_.getboard().pieceat(x, y);
+        if (p != nullptr && p->isalive() && p->getside() == game_.getcurrentside()) {
+            if (game_.useskill(skillarmed_, x, y)) {
+                // 记入面板行与棋谱（ASCII）
+                const char* sk = (skillarmed_ == SKILL_SHIELD) ? "SHIELD" : "POWER";
+                std::string line = std::string(game_.getcurrentside() == RED ? "R " : "B ")
+                                 + sk + " @ (" + std::to_string(x) + "," + std::to_string(y) + ")";
+                panellines_.push_back(line);
+                if (panellines_.size() > 8) panellines_.erase(panellines_.begin());
+                std::ofstream log(LOG_PATH, std::ios::app);
+                if (log) log << (game_.getcurrentside() == RED ? "RED " : "BLUE ")
+                             << "uses " << sk << " on (" << x << ',' << y << ")\n";
+            }
+        }
+        skillarmed_ = -1;    // 点空格/敌兽/成功施放都解除瞄准
+        return;
+    }
+
     piece* p = game_.getboard().pieceat(x, y);   // 这格站着的兽（可能为空）
 
     if (!hasselection_) {
@@ -217,6 +307,7 @@ bool GameController::doTryMove(int fx, int fy, int tx, int ty) {
 
     // 1. 走子前拍快照：悔棋 = 回滚到这个文件（复用 A 的存档接口，零新增规则）
     //    文件名按栈深编号：悔棋弹栈后同名文件会被下次快照覆盖，不积累垃圾
+    //    A 的 V2 存档把技能状态（buff/风向）也序列化了 → 悔棋连增益一起回滚
     std::string snap = std::string("undo_") + std::to_string(undostack_.size()) + ".txt";
     saveload::save(game_, snap);
 
@@ -263,18 +354,21 @@ void GameController::processTurn() {
     if (game_.isover()) {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
-        phase_ = PHASE_OVER;     // 状态机切换：棋盘冻结，等"再来一局"/读档/悔棋
-        // 谁赢不用我画 —— B 的状态面板读 game_.getstate()/getwinner() 显示
+        skillarmed_ = -1;
+        phase_ = PHASE_OVER;     // 状态机切换：棋盘冻结，等按钮/快捷键
+        // 积分规则（Controller 自有）：赢 +3，输 +1（积分只跟"打完一局"走）
+        points_ += (game_.getwinner() == RED) ? WIN_POINTS : LOSE_POINTS;
+        // 谁赢不用我画 —— B 的胜利画面读 game_.getstate()/getwinner() 显示
     } else {
-        game_.switchturn();      // 换边
+        game_.switchturn();      // 换边（Model 内部会顺带跑技能回合钩子）
     }
 }
 
-// ------------------------------------------------------------
-// 动作 1：再来一局（RESTART 按钮 + R 键共用）
-// game::restart() 在 game.h 的临时补丁块里声明、game.cpp 里实现
-// ------------------------------------------------------------
-void GameController::restartRound() {
+// ============================================================
+//  屏幕流转：菜单 → 对局 → 菜单
+// ============================================================
+void GameController::startRound(bool ai) {
+    aimode_ = ai;
     game_.restart();             // 重置数据是 Model 的职责，我只发指令
     hasselection_ = false;
     targets_.clear(); caps_.clear();
@@ -282,6 +376,7 @@ void GameController::restartRound() {
     panellines_.clear();
     step_ = 0;
     stuckframes_ = 0;
+    skillarmed_ = -1;
     human_.clear();              // 没走出去的旧投喂作废
     bot_.reset();                // 电脑重新开始冷却计时
     phase_ = PHASE_PLAYING;
@@ -290,17 +385,37 @@ void GameController::restartRound() {
     log << "===== new game =====\n";
 }
 
+void GameController::backToMenu() {
+    phase_ = PHASE_MENU;
+    menu_page_ = renderer::MENU_TITLE;
+    skillarmed_ = -1;
+    hasselection_ = false;
+    targets_.clear(); caps_.clear();
+    human_.clear();
+}
+
 // ------------------------------------------------------------
-// 动作 2：存档（S 键）—— 文件 I/O 硬门槛
+// 动作 1：再来一局（RESTART 按钮 + R 键共用）——保持当前模式重开
+// game::restart() 是 A 正式版接口（含技能复位）
+// ------------------------------------------------------------
+void GameController::restartRound() {
+    if (phase_ == PHASE_MENU) return;   // 菜单里 R 无意义
+    startRound(aimode_);
+}
+
+// ------------------------------------------------------------
+// 动作 2：存档（SAVE 按钮 + S 键）—— 文件 I/O 硬门槛
 // ------------------------------------------------------------
 void GameController::doSave() {
+    if (phase_ == PHASE_MENU) return;
     saveload::save(game_, SAVE_PATH);
 }
 
 // ------------------------------------------------------------
-// 动作 3：读档（L 键）—— 读进来的可能是一个已结束的局
+// 动作 3：读档（LOAD 按钮 + L 键）—— 读进来的可能是一个已结束的局
 // ------------------------------------------------------------
 void GameController::doLoad() {
+    if (phase_ == PHASE_MENU) return;
     if (saveload::load(game_, SAVE_PATH)) {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
@@ -308,6 +423,7 @@ void GameController::doLoad() {
         panellines_.clear();
         step_ = 0;
         stuckframes_ = 0;
+        skillarmed_ = -1;
         human_.clear();
         phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
 
@@ -318,10 +434,12 @@ void GameController::doLoad() {
 }
 
 // ------------------------------------------------------------
-// 动作 4：悔棋（U 键）—— 多步回滚
+// 动作 4：悔棋（UNDO 按钮 + U 键）—— 多步回滚
 // 人机模式下连电脑那步一起撤，退回到"轮到红方"再停
+// A 的 V2 存档含技能状态 → 撤销时增益/风向一起回滚
 // ------------------------------------------------------------
 void GameController::doUndo() {
+    if (phase_ == PHASE_MENU) return;
     while (!undostack_.empty()) {
         std::string f = undostack_.back();
         undostack_.pop_back();
@@ -330,21 +448,41 @@ void GameController::doUndo() {
     }
     hasselection_ = false;
     targets_.clear(); caps_.clear();
-    human_.clear();              // 旧投喂作废
+    skillarmed_ = -1;
+    human_.clear();
     phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;   // 输了也能悔棋复活
 }
 
 // ------------------------------------------------------------
-// 动作 5：人机/人人切换（N 键）—— 只是换策略，不写任何走子逻辑
+// 动作 5：人机/人人切换（AI 按钮 + N 键）——只换策略，不写走子逻辑
 // ------------------------------------------------------------
 void GameController::toggleAi() {
+    if (phase_ == PHASE_MENU) return;
     aimode_ = !aimode_;
     bot_.reset();
 }
 
 // ------------------------------------------------------------
-// 动作 6：圣诞皮肤切换（X 键）—— 开关归 Controller，换装归 View
+// 动作 6：装备/卸下圣诞皮肤（SKIN 按钮 + X 键）——需已解锁
 // ------------------------------------------------------------
 void GameController::toggleSkin() {
-    xmas_ = !xmas_;
+    if (unlocked_) equipped_ = !equipped_;
 }
+
+// ------------------------------------------------------------
+// 动作 7：兑换皮肤（REDEEM 按钮）——积分够才成功
+// ------------------------------------------------------------
+void GameController::redeem() {
+    if (unlocked_) return;             // 已兑换，无效果
+    if (points_ < SHOP_COST) return;   // 积分不足，无效果
+    points_ -= SHOP_COST;
+    unlocked_ = true;
+}
+
+// ---- 皮肤 equip 的公共实现：NORMAL 永远可换，XMAS 需已解锁 ----
+void GameController::equipSkin(bool on) {
+    if (on && !unlocked_) return;
+    equipped_ = on;
+}
+
+// ---- armShield/armPower 的真正入口在 armSkill（见上）----
