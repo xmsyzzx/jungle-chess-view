@@ -32,6 +32,9 @@
 //  v14  Optional Christmas skin: Controller calls setChristmasSkin(true)
 //       after a shop redemption. The View only swaps textures (snow / ice /
 //       Santa hat) and never stores points or unlock state.
+//  v16  Window enlarged to 1000x900; a bottom CHRISTMAS SHOP strip shows
+//       POINTS / 3, unlock state and REDEEM + SKIN buttons. setshopinfo()
+//       receives Controller-owned shop state; display only.
 //  v15  SAVE / LOAD / UNDO / AI buttons restored alongside RESTART (five
 //       English buttons in one aligned row group). hit*Button() are real hit
 //       tests now; UNDO dims when no snapshot, AI lights up in AI mode.
@@ -131,6 +134,12 @@ public:
     static bool hitLoadButton(int px, int py);
     static bool hitUndoButton(int px, int py);
     static bool hitAiButton(int px, int py);
+    // v16: Christmas shop strip at the bottom of the window.
+    //   REDEEM (700,740,130,44)   SKIN (846,740,94,44)
+    // The View only draws and reports hits; points / unlock / redemption
+    // are owned by the Controller (same rule as the five status buttons).
+    static bool hitRedeemButton(int px, int py);
+    static bool hitSkinButton(int px, int py);
 
     // ---- Presentation state fed by the Controller (never written to Model) ----
     void setSelection(int x, int y,
@@ -144,6 +153,10 @@ public:
     // [Optional] Christmas skin: pure presentation switch. The Controller owns
     // points / shop / unlock; the View only swaps terrain and hat textures.
     void setChristmasSkin(bool on);
+    // v16: Controller pushes shop state once per frame (display only):
+    // points = completed games / accumulated points, unlocked = redeemed,
+    // equipped = Christmas skin currently on. Also drives setChristmasSkin.
+    void setshopinfo(int points, bool unlocked, bool equipped);
 
     // [Optional] Capturable targets: coordinates among legalTargets that hold
     // an enemy piece. The View only changes colours, never judges rules.
@@ -160,12 +173,20 @@ public:
     static const int CELL = 72;
     static const int BOARD_X = 60;
     static const int BOARD_Y = 60;
-    static const int WINDOW_W = 900;
-    static const int WINDOW_H = 768;
+    // v16: taller / wider window - the bottom strip is the Christmas shop.
+    static const int WINDOW_W = 1000;
+    static const int WINDOW_H = 900;
+    static const int SHOP_X = 40;
+    static const int SHOP_Y = 724;
+    static const int SHOP_W = 920;
+    static const int SHOP_H = 150;
 
 private:
     bool inited_;
     bool xmasOn_;                    // Christmas skin switch (Controller owns it)
+    int  shopPoints_;                // v16: display copy of Controller points
+    bool shopUnlocked_;              // v16: has the skin been redeemed
+    bool shopSkinOn_;                // v16: is the skin equipped right now
     bool aiMode_, canUndo_;          // Controller UI flags (setctrlinfo)
     bool hasSelection_;
     int  selX_, selY_;
@@ -189,6 +210,7 @@ private:
     void drawPieceBadge(int cx, int cy, ::rank r, side s, float scale = 1.0f);
     void drawFallbackTerrain(int px, int py, int kind);       // Missing texture fallback
     void drawStatusButtons();                                // Status-panel buttons
+    void drawShopBar();                                      // Bottom Christmas shop strip
 
     // ---- Pure presentation animation (private cache, never touches Model) ----
     struct PieceSnap { int x, y; ::rank r; side s; };

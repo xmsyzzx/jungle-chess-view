@@ -57,6 +57,12 @@
 //      the Controller) and five move sound effects classified from the
 //      read-only board. Animal portraits are now exactly centred in the badge.
 //      Every user-facing string in the View is English.
+//
+//  v16 Bigger window (1000x900), wider status panel and a bottom CHRISTMAS
+//      SHOP strip: POINTS n/3 + 3 progress dots, SKIN status, REDEEM / SKIN
+//      buttons and cold-colour styling when equipped. setshopinfo() receives
+//      the Controller's points / unlock / equipped state; the View only draws
+//      and exposes hitRedeemButton / hitSkinButton, never awards points.
 // ============================================================
 #include "Renderer.h"
 
@@ -72,7 +78,7 @@ namespace {
 
 // ---------------- Layout constants ----------------
 const int PANEL_X     = 600;
-const int PANEL_W     = 260;
+const int PANEL_W     = 320;   // v16: wider status panel (600..920 in a 1000px window)
 // v15: five English status buttons below MOVE LOG (SAVE / LOAD / RESTART /
 // UNDO / AI). Coordinates MUST match GameController::BUTTONS.
 const int LOG_X       = PANEL_X + 20;
@@ -91,6 +97,11 @@ const StatusButton STATUS_BTNS[5] = {
 bool inButton(const StatusButton& b, int px, int py) {
     return px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h;
 }
+
+// v16: bottom Christmas shop strip (display only, Controller owns the logic)
+const int SHOP_COST = 3;      // games / points needed to redeem the skin
+const StatusButton SHOP_REDEEM = { 700, 740, 130, 44, "REDEEM" };
+const StatusButton SHOP_SKIN   = { 846, 740,  94, 44, "SKIN"   };
 const int TEX_SIZE    = 512;   // Terrain texture size
 const int PIECE_TEX   = 384;   // Portrait texture size (96 grids x 4px)
 const int CONFETTI_N  = 36;          // Ribbons / paper bits (see make_confetti.py)
@@ -219,12 +230,17 @@ const int renderer::BOARD_X;
 const int renderer::BOARD_Y;
 const int renderer::WINDOW_W;
 const int renderer::WINDOW_H;
+const int renderer::SHOP_X;
+const int renderer::SHOP_Y;
+const int renderer::SHOP_W;
+const int renderer::SHOP_H;
 
 // ============================================================
 //  Constructor / destructor / lifecycle
 // ============================================================
 renderer::renderer()
-    : inited_(false), xmasOn_(false), aiMode_(false), canUndo_(false),
+    : inited_(false), xmasOn_(false), shopPoints_(0), shopUnlocked_(false),
+      shopSkinOn_(false), aiMode_(false), canUndo_(false),
       hasSelection_(false), selX_(-1), selY_(-1),
       mouseX_(-1), mouseY_(-1)
 #ifdef RENDERER_USE_RAYLIB
@@ -375,6 +391,8 @@ bool renderer::hitLoadButton(int px, int py)    { return inButton(STATUS_BTNS[SB
 bool renderer::hitRestartButton(int px, int py) { return inButton(STATUS_BTNS[SB_RESTART], px, py); }
 bool renderer::hitUndoButton(int px, int py)    { return inButton(STATUS_BTNS[SB_UNDO], px, py); }
 bool renderer::hitAiButton(int px, int py)      { return inButton(STATUS_BTNS[SB_AI], px, py); }
+bool renderer::hitRedeemButton(int px, int py)  { return inButton(SHOP_REDEEM, px, py); }
+bool renderer::hitSkinButton(int px, int py)    { return inButton(SHOP_SKIN, px, py); }
 
 void renderer::setSelection(int x, int y,
                             const std::vector<std::pair<int, int> >& legalTargets) {
@@ -405,7 +423,16 @@ void renderer::setctrlinfo(bool hasSel, int x, int y, bool aiMode, bool canUndo)
 
 // v14: pure presentation switch. No points, no shop, no unlock state here -
 // that belongs to the Controller / Model; the View only swaps textures.
-void renderer::setChristmasSkin(bool on) { xmasOn_ = on; }
+void renderer::setChristmasSkin(bool on) { xmasOn_ = on; shopSkinOn_ = on; }
+
+// v16: display copy of the Controller's shop state. The View never awards
+// points, never unlocks and never writes a save file.
+void renderer::setshopinfo(int points, bool unlocked, bool equipped) {
+    shopPoints_   = points < 0 ? 0 : points;
+    shopUnlocked_ = unlocked;
+    shopSkinOn_   = equipped;
+    xmasOn_       = equipped;   // reuse the existing presentation switch
+}
 
 void renderer::setCaptureTargets(const std::vector<std::pair<int, int> >& capTargets) {
     capTargets_ = capTargets;     // display copy only, no rules, no Model writes
@@ -1132,6 +1159,81 @@ void renderer::drawStatusButtons() {
 #endif
 
 // ============================================================
+//  Christmas shop strip (bottom of window, English only, display only)
+//  Points / unlock / equipped come from setshopinfo(); the View only draws.
+// ============================================================
+#ifdef RENDERER_USE_RAYLIB
+void renderer::drawShopBar() {
+    const bool cold = shopSkinOn_;
+    const Color bg   = cold ? Color{224,238,246,255} : Color{240,236,226,255};
+    const Color edge = cold ? Color{164,196,216,255} : C_LINE;
+    const Color lab  = {162,151,138,255};
+
+    Rectangle shadow = { (float)(SHOP_X + 3), (float)(SHOP_Y + 5),
+                         (float)SHOP_W, (float)SHOP_H };
+    DrawRectangleRounded(shadow, 0.06f, 10, Fade(C_SHADOW, 0.25f));
+    Rectangle bar = { (float)SHOP_X, (float)SHOP_Y,
+                      (float)SHOP_W, (float)SHOP_H };
+    DrawRectangleRounded(bar, 0.06f, 10, bg);
+    DrawRectangleRoundedLines(bar, 0.06f, 10, edge);
+
+    DrawText("CHRISTMAS SHOP", SHOP_X + 20, SHOP_Y + 14, 20, C_TEXT);
+    DrawText("PLAY 3 GAMES TO UNLOCK THE CHRISTMAS SKIN",
+             SHOP_X + 20, SHOP_Y + 42, 14, lab);
+
+    // Points and three progress dots (pure display copies)
+    DrawText("POINTS", SHOP_X + 20, SHOP_Y + 80, 14, lab);
+    const std::string pts = std::to_string(shopPoints_) + " / " +
+                            std::to_string(SHOP_COST);
+    DrawText(pts.c_str(), SHOP_X + 20, SHOP_Y + 100, 24, C_TEXT);
+    for (int i = 0; i < SHOP_COST; ++i) {
+        const int dx = SHOP_X + 150 + i * 30;
+        const int dy = SHOP_Y + 112;
+        if (i < shopPoints_) DrawCircle(dx, dy, 9.0f, cold ? C_BLUE : C_GOLD);
+        DrawCircleLines(dx, dy, 9, Fade(C_WHITE, 0.90f));
+    }
+
+    // Skin status line
+    const char* skin = shopSkinOn_
+                     ? "SKIN: CHRISTMAS (SNOW / ICE / SANTA HAT)"
+                     : "SKIN: NORMAL";
+    DrawText(skin, SHOP_X + 290, SHOP_Y + 94, 16, C_TEXT);
+    DrawText(shopUnlocked_ ? "UNLOCKED - TOGGLE WITH SKIN"
+                           : "LOCKED - REDEEM AT 3 POINTS",
+             SHOP_X + 290, SHOP_Y + 118, 13, lab);
+
+    // REDEEM / SKIN buttons. hitRedeemButton / hitSkinButton are the hit tests.
+    const StatusButton btns[2] = { SHOP_REDEEM, SHOP_SKIN };
+    for (int i = 0; i < 2; ++i) {
+        const StatusButton& b = btns[i];
+        const bool hover    = inButton(b, mouseX_, mouseY_);
+        const bool disabled = (i == 0) ? (shopUnlocked_ || shopPoints_ < SHOP_COST)
+                                       : !shopUnlocked_;
+        const char* label = (i == 1 && shopUnlocked_)
+                          ? (shopSkinOn_ ? "SKIN OFF" : "SKIN ON") : b.label;
+        Rectangle r = { (float)b.x, (float)b.y, (float)b.w, (float)b.h };
+        const Color fill = (i == 0) ? C_GOLD : (cold ? C_BLUE : C_HEAD);
+        DrawRectangleRounded(r, 0.28f, 8,
+                             Fade(fill, disabled ? 0.28f : (hover ? 0.92f : 0.68f)));
+        DrawRectangleRoundedLines(r, 0.28f, 8,
+                                  Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.95f : 0.72f)));
+        const int fs = 14;
+        const int tw = MeasureText(label, fs);
+        DrawText(label, b.x + (b.w - tw) / 2, b.y + (b.h - fs) / 2, fs,
+                 disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
+    }
+
+    // A few faint snow dots when equipped (decoration only, no animation state)
+    if (cold) {
+        for (int i = 0; i < 12; ++i)
+            DrawCircle(SHOP_X + 40 + (i * 83) % 880,
+                       SHOP_Y + 12 + (i * 37) % 120, 2.0f,
+                       Fade(C_WHITE, 0.80f));
+    }
+}
+#endif
+
+// ============================================================
 //  drawUI - turn / result / step / selected / last move / move log
 // ============================================================
 void renderer::drawUI(const Game& game, int stepCount) {
@@ -1208,6 +1310,8 @@ void renderer::drawUI(const Game& game, int stepCount) {
 
     // v15: five interactive options in the status panel (Controller owns actions)
     drawStatusButtons();
+    // v16: bottom Christmas shop strip (display only)
+    drawShopBar();
 
     // Victory entrance animation (detects isover() change, display only)
     drawWinOverlay(game);
@@ -1225,6 +1329,10 @@ void renderer::drawUI(const Game& game, int stepCount) {
     consoleUI_.push_back("SFX   : STEP / SWIM / RIVER / TRAP / CAPTURE / DEN (CORONATION)");
     consoleUI_.push_back(std::string("SKIN  : ") +
                          (xmasOn_ ? "CHRISTMAS (SNOW / ICE / SANTA HATS)" : "NORMAL"));
+    consoleUI_.push_back("SHOP  : CHRISTMAS SHOP - POINTS " +
+                         std::to_string(shopPoints_) + " / " +
+                         std::to_string(SHOP_COST) +
+                         (shopUnlocked_ ? " (UNLOCKED)" : " (LOCKED)"));
     consoleUI_.push_back("STEP LOG (Controller fed, newest first):");
     const int n = (int)moveLog_.size();
     const int cnt = n < LOG_MAX ? n : LOG_MAX;
