@@ -753,7 +753,7 @@ bool Renderer::isAnimatingTo(int x, int y) const {
 }
 
 float Renderer::liftOffset() const {
-    return 11.0f + std::sin(GetTime() * 3.0f) * 2.0f; // breathing float while lifted
+    return 11.0f + static_cast<float>(std::sin(GetTime() * 3.0)) * 2.0f; // breathing float
 }
 
 void Renderer::drawAnimations() {
@@ -769,7 +769,7 @@ void Renderer::drawAnimations() {
         const float gy = BOARD_Y + (an.fy + (an.ty - an.fy) * e) * CELL + CELL / 2.0f;
         const float arc = (float)(std::sin(u * 3.14159265) * 16.0); // parabolic arc
         // Ground shadow: the higher the piece, the fainter and smaller the shadow
-        DrawCircle((int)gx, (int)(gy + 6), (int)(26.0f - arc * 0.4f),
+        DrawCircle((int)gx, (int)(gy + 6.0f), 26.0f - arc * 0.4f,
                    Fade(C_SHADOW, 0.26f * (1.0f - arc / 20.0f)));
         drawPieceBadge((int)gx, (int)(gy - arc), an.r, an.s, 1.06f);
         ++i;
@@ -925,7 +925,7 @@ void Renderer::drawWinOverlay(const Game& game) {
         const float ph = (float)(now * 0.45 + i * 0.37);
         const float fx = cx + (float)std::sin(i * 2.4 + ph) * (46 + (i % 3) * 24);
         const float fy = cy + 70 - (ph - (float)std::floor(ph)) * 140;
-        DrawCircle((int)fx, (int)fy, 3 + (i % 2),
+        DrawCircle((int)fx, (int)fy, 3.0f + (float)(i % 2),
                    Fade((i % 2) ? accent : C_GOLD, 0.55f * e));
     }
 
@@ -990,7 +990,7 @@ void Renderer::drawSelection(const Board& board, int x, int y,
                              const std::vector<std::pair<int, int> >& legalTargets) {
     (void)board;   // Coordinates only: the View does not read the Model here
 #ifdef RENDERER_USE_RAYLIB
-    const float pulse = 0.5f + 0.5f * std::sin(GetTime() * 3.4f);
+    const float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(GetTime() * 3.4));
     // Legal target cells (computed by the Controller, drawn by the View):
     //   soft green frame + dot = empty move; clay-orange double ring + threat ring = capture.
     // "Can capture" only looks up the capTargets_ display copy; the View judges no rules.
@@ -1022,7 +1022,7 @@ void Renderer::drawSelection(const Board& board, int x, int y,
             DrawCircleLines(cx, cy, 26 + pulse * 1.5f, Fade(capCol, 0.92f));
             DrawCircleLines(cx, cy, 30 + pulse * 2.0f, Fade(C_WHITE, 0.65f));
             for (int k = 0; k < 16; ++k) { // slowly rotating dotted threat ring
-                const float a = k * 3.14159265f / 8.0f + GetTime() * 0.25f;
+                const float a = k * 3.14159265f / 8.0f + static_cast<float>(GetTime()) * 0.25f;
                 DrawCircle((int)(cx + 34 * std::cos(a)), (int)(cy + 34 * std::sin(a)),
                            1.4f, Fade(capCol, 0.75f));
             }

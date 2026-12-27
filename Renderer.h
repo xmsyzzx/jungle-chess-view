@@ -54,6 +54,15 @@
 
 #ifdef RENDERER_USE_RAYLIB
 #include "raylib.h"     // Only the graphical backend depends on Raylib
+// raylib.h defines RED / BLUE as colour macros and PI as a numeric macro.
+// A's Model uses RED / BLUE as enum values of `side`, and the View declares
+// its own PI constant, so those three convenience macros must be dropped
+// right here; otherwise `s == RED` and `const float PI = ...` fail to compile
+// (MSVC C2676 / C2059). The View uses its own C_* palette, never raylib's
+// colour macros, so nothing else in this file depends on them.
+#undef RED
+#undef BLUE
+#undef PI
 #endif
 
 // ------------------------------------------------------------
