@@ -16,6 +16,7 @@ add_executable(jungle
     board.cpp
     game.cpp
     saveload.cpp
+    skill.cpp
 )
 
 target_compile_definitions(jungle PRIVATE RENDERER_USE_RAYLIB)

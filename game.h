@@ -3,6 +3,7 @@
 
 #include "board.h"
 #include "piece.h"
+#include <memory>       // skill 模块：unique_ptr 持有
 #include <vector>       // ⚠️ 临时补丁需要（见下方标记块）
 
 enum gamestate{
@@ -10,6 +11,7 @@ enum gamestate{
 };
 
 class saveload;         // ⚠️ 临时补丁：friend 前向声明
+class skill;            // 技能模块：前向声明，避免循环包含
 
 class game{
 private:
@@ -23,10 +25,12 @@ private:
     //    本补丁块连同 game.cpp 一并整体替换。2026-12-27）
     // ==========================================================
     std::vector<piece*> owned_;      // 持有全部 16 只兽，负责 new / delete
+    std::unique_ptr<skill> skill_;   // 技能模块（增益多态类族 + 风向跳河）
 public:
     ~game();                         // 释放 owned_
     void restart();                  // 重开一局（Controller 的"再来一局"依赖它）
     friend class saveload;           // 存读档需要直接访问 board_ / owned_
+    friend class skill;              // 技能模块需要直接访问 board_ / owned_ / currentside_
     // ⚠️ 临时补丁结束
     // ==========================================================
 
@@ -42,6 +46,12 @@ public:
     bool trymove(int,int,int,int);
     void checkwin();
     void switchturn();
+
+    // ---- 技能模块只读入口（View / Controller 取展示数据）----
+    bool useskill(int id, int x, int y);   // 当前方放技能，转发给 skill_
+    int  usesleft(side s) const;           // 该方剩余技能次数
+    // 风向与增益明细在 skill.h 里，调用方 include "skill.h" 后访问 getskill()
+    const skill& getskill() const;
 };
 
 #endif

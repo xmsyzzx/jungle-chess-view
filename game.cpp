@@ -1,17 +1,19 @@
 // ============================================================
-//  game.cpp —— 规则引擎实现
-//  ⚠️ 临时替身：A 尚未交付 Model 实现，本文件由 C 代写以跑通整合 Demo。
-//     实现的是标准斗兽棋规则：走一格 / 狮虎跳河 / 鼠下水 / 鼠吃象 /
-//     陷阱降战力 / 不进自家兽穴 / 进敌穴或吃光或困死判胜负。
-//     A 正式交付 game.cpp 后，直接整文件替换即可。2026-12-27
+//  game.cpp —— 规则引擎实现（对应 game.h）
+//  职责：走法合法性 / 吃子 / 胜负判定 / 换边 / 重开。
+//  布局约定：红方在上 y=0~2，蓝方在下 y=6~8，红方先走。
+//  内存：owned_ 持有全部 16 只兽，统一 new / delete；棋盘只存指针。
+//  规则：走一格 / 狮虎跳河 / 鼠下水 / 鼠吃象 / 陷阱降战力 /
+//        不进自家兽穴 / 隔地形不互咬 / 进敌穴、吃光或困死判胜负。
 // ============================================================
 #include "game.h"
+#include "skill.h"
 #include <cstdlib>   // std::abs
 
 namespace {
     bool inb(int x, int y) { return x >= 0 && x < 7 && y >= 0 && y < 9; }
 
-    // 按等级造兽（多态：返回的都是 piece*，实际是 8 种派生类之一）
+    // 按等级 rank 造出对应的兽（多态：返回 piece*，实际是 8 种派生类之一）
     piece* makepiece(rank r, side s, int x, int y) {
         switch (r) {
             case MOUSE:    return new mouse(s, x, y);
@@ -21,6 +23,7 @@ namespace {
             case LEOPARD:  return new leopard(s, x, y);
             case TIGER:    return new tiger(s, x, y);
             case LION:     return new lion(s, x, y);
+            case ELEPHANT: return new elephant(s, x, y);
             default:       return new elephant(s, x, y);
         }
     }
@@ -51,18 +54,17 @@ namespace {
 }
 
 // ---------- 生命周期 ----------
-game::game() {
-    restart();   // 构造 = 重开一局：摆子和重开共用同一套逻辑，避免两份代码
+game::game() : skill_(new skill(*this)) {
+    restart();   // 构造 = 重开一局：摆子和重开共用同一套逻辑
 }
 
 game::~game() {
-    // ⚠️ 临时补丁成员：统一释放全部兽对象（包括被吃掉的）
     for (size_t k = 0; k < owned_.size(); ++k) delete owned_[k];
     owned_.clear();
 }
 
 void game::restart() {
-    board_.init();                       // 清格子（地形重设 + 兽指针清空）
+    board_.init();                       // 铺地形 + 清空棋子指针
 
     if (owned_.empty()) {                // 第一次：new 出全部 16 只
         for (int i = 0; i < 8; ++i) {
@@ -71,7 +73,7 @@ void game::restart() {
         }
     }
 
-    // 全部复活归位（restart 复用同一批对象，不重新分配内存）
+    // 全部复活归位（restart 复用同一批对象，不重复分配内存）
     for (size_t k = 0; k < owned_.size(); ++k) {
         piece* p = owned_[k];
         int x, y;
@@ -83,6 +85,7 @@ void game::restart() {
 
     currentside_ = RED;
     state_ = RUNNING;
+    skill_->reset();                     // 技能钩子：重开清空增益、次数与风
 }
 
 // ---------- 只读查询 ----------
@@ -94,20 +97,23 @@ const board& game::getboard() const { return board_; }
 side game::getwinner() const {
     if (state_ == RED_WIN)  return RED;
     if (state_ == BLUE_WIN) return BLUE;
-    return currentside_;                 // 未结束 / 平局时无意义，返回当前方
+    return currentside_;                 // 未结束/平局时无实际意义
 }
 
 // ---------- 吃子判定（战力 + 鼠吃象 + 陷阱降战力）----------
+// 走 piece::cancapture 多态：鼠吃象、象不吃鼠、同类互吃都在派生类里，
+// 这里只额外处理"陷阱降战力"这一条棋盘规则。
 bool game::caneat(const piece& att, const piece& def) const {
-    int defRank = def.getrank();
+    if (skill_->immune(def)) return false;   // 技能钩子：金钟罩免被吃
+
     // 敌兽站在"攻方"的陷阱里 → 战力视为 0，任何兽都能吃它
     if (board_.istrap(def.getx(), def.gety()) && trapSide(def.gety()) == att.getside())
-        defRank = -1;
+        return true;
 
-    if (att.getrank() == MOUSE && def.getrank() == ELEPHANT) return true;   // 鼠吃象
-    if (att.getrank() == ELEPHANT && def.getrank() == MOUSE) return false;  // 象不吃鼠
+    if (skill_->bonus(att) != 0 || skill_->bonus(def) != 0)
+        return skill_->effectivebeat(att, def);   // 技能钩子：带加成的战力比较
 
-    return att.getrank() >= defRank;    // 战力比大小（含同类互吃）
+    return att.cancapture(def);          // 多态：自动处理鼠吃象 / 象不吃鼠 / 战力比较
 }
 
 // ---------- 走法合法性（普通一格 / 狮虎跳河 / 鼠下水，全在这判）----------
@@ -129,6 +135,7 @@ bool game::islegalmove(int fx, int fy, int tx, int ty) const {
     if (dist == 1) {
         // 普通一格，落到下面统一检查
     } else if (aligned && p->canjumpriver()) {
+        if (!skill_->allowjump(*p, dx, dy)) return false;        // 技能钩子：风向跳河
         // —— 跳河：沿直线跨越连续水面，正好落在对岸第一块陆地 ——
         int sx = (dx == 0) ? 0 : (dx > 0 ? 1 : -1);
         int sy = (dy == 0) ? 0 : (dy > 0 ? 1 : -1);
@@ -157,7 +164,7 @@ bool game::islegalmove(int fx, int fy, int tx, int ty) const {
     return true;
 }
 
-// ---------- 执行一步：先吃后移（含陷阱降战力，判定全在 caneat/islegalmove）----------
+// ---------- 执行一步：先吃后移 ----------
 bool game::trymove(int fx, int fy, int tx, int ty) {
     if (!islegalmove(fx, fy, tx, ty)) return false;
 
@@ -212,4 +219,16 @@ void game::checkwin() {
 // ---------- 换边 ----------
 void game::switchturn() {
     currentside_ = (currentside_ == RED) ? BLUE : RED;
+    skill_->onturn();                    // 技能钩子：递减增益、刷新风向
+}
+
+// ---------- 技能模块转发（game 对外只认自己的接口）----------
+bool game::useskill(int id, int x, int y) {
+    return skill_->useskill(currentside_, id, x, y);
+}
+int game::usesleft(side s) const {
+    return skill_->usesleft(s);
+}
+const skill& game::getskill() const {
+    return *skill_;
 }

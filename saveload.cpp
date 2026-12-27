@@ -1,15 +1,18 @@
 // ============================================================
 //  saveload.cpp —— 文件 I/O 实现（存档 / 读档 / 悔棋快照共用）
-//  ⚠️ 临时替身：A 尚未交付 Model 实现，本文件由 C 代写以跑通整合 Demo。
-//     格式：首行魔法字 + 当前方 + 状态 + 16 行"side rank x y alive"
-//     （分工文档建议的固定格式）。A 正式交付后整文件替换。2026-12-27
+//  硬门槛：文件 I/O。存档格式固定，且 Controller 的悔棋直接复用
+//  save / load 拍快照，所以格式保持稳定：
+//    首行魔法字 + 当前方 + 状态 + 16 行"side rank x y alive"
+//  saveload 是 game 的 friend，可直接访问 owned_ / board_ / currentside_ / state_。
 // ============================================================
 #include "saveload.h"
 #include "piece.h"
+#include "skill.h"
 #include <fstream>
 
 namespace {
-    const char* const MAGIC = "JUNGLE_SAVE_V1";
+    const char* const MAGIC    = "JUNGLE_SAVE_V2";
+    const char* const MAGIC_V1 = "JUNGLE_SAVE_V1";   // 兼容读旧档
     bool inb(int x, int y) { return x >= 0 && x < 7 && y >= 0 && y < 9; }
 }
 
@@ -26,6 +29,7 @@ bool saveload::save(const game& g, const string& path) {
           << p->getx() << " " << p->gety() << " "
           << (p->isalive() ? 1 : 0) << "\n";
     }
+    g.getskill().serialize(f);                           // V2：追加技能状态段
     return (bool)f;
 }
 
@@ -35,7 +39,8 @@ bool saveload::load(game& g, const string& path) {
     if (!f) return false;
 
     string magic;
-    if (!(f >> magic) || magic != MAGIC) return false;
+    if (!(f >> magic) || (magic != MAGIC && magic != MAGIC_V1)) return false;
+    bool isv2 = (magic == MAGIC);
 
     int s, st;
     if (!(f >> s >> st) || s < 0 || s > 1 || st < 0 || st > 3) return false;
@@ -72,5 +77,6 @@ bool saveload::load(game& g, const string& path) {
 
     g.currentside_ = (side)s;                            // friend：恢复回合与状态
     g.state_ = (gamestate)st;
+    if (isv2 && !g.skill_->deserialize(f, g)) return false;  // V2：恢复技能状态段
     return true;
 }
