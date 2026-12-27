@@ -105,13 +105,15 @@ const StatusButton SHOP_SKIN   = { 846, 740,  94, 44, "SKIN"   };
 
 // v17: main-menu layout (1000x900 window). Everything is centred on x=500.
 // Title card 400..600 wide, big type, soft shadows, same palette as the board.
-const StatusButton MENU_START = { 330, 386, 340, 62, "START GAME"     };
-const StatusButton MENU_SKIN_N = { 330, 560, 162, 52, "NORMAL"        };
-const StatusButton MENU_SKIN_X = { 508, 560, 162, 52, "CHRISTMAS"     };
-const StatusButton MENU_QUIT  = { 330, 676, 340, 46, "QUIT"           };
-const StatusButton MENU_PVP   = { 300, 372, 400, 84, "TWO PLAYERS"    };
-const StatusButton MENU_PVE   = { 300, 484, 400, 84, "VS COMPUTER"    };
-const StatusButton MENU_BACK  = { 380, 646, 240, 46, "BACK"           };
+// v18: warm orange pixel-art menu. All buttons live at the bottom of the
+// window; the title sits centre-upper with full-body animals on a shelf above.
+const StatusButton MENU_START = { 330, 560, 340, 62, "START GAME"     };
+const StatusButton MENU_SKIN_N = { 330, 690, 162, 52, "NORMAL"        };
+const StatusButton MENU_SKIN_X = { 508, 690, 162, 52, "CHRISTMAS"     };
+const StatusButton MENU_QUIT  = { 330, 800, 340, 46, "QUIT"           };
+const StatusButton MENU_PVP   = { 300, 520, 400, 88, "TWO PLAYERS"    };
+const StatusButton MENU_PVE   = { 300, 636, 400, 88, "VS COMPUTER"    };
+const StatusButton MENU_BACK  = { 380, 800, 240, 46, "BACK"           };
 const int TEX_SIZE    = 512;   // Terrain texture size
 const int PIECE_TEX   = 384;   // Portrait texture size (96 grids x 4px)
 const int CONFETTI_N  = 36;          // Ribbons / paper bits (see make_confetti.py)
@@ -179,6 +181,107 @@ const Color C_CONF[6] = {
     {226,158,146,255}             // soft peach
 };
 const Color C_SPARK   = {255,244,200,255}; // cream sparkle highlight
+
+// v18 menu palette: pumpkin orange, biscuit gold and warm cocoa outlines.
+// Kept separate from the board palette; the normal game screen is unchanged.
+const Color M_BG        = {255,224,184,255};
+const Color M_GRID      = {255,241,214,255};
+const Color M_DARK      = {156,107, 77,255};
+const Color M_SHADOW    = {231,179,128,255};
+const Color M_ORANGE    = {244,177,119,255};
+const Color M_GOLD      = {255,214,140,255};
+const Color M_PEACH     = {255,234,201,255};
+const Color M_CREAM     = {255,249,224,255};
+const Color M_TEXT      = {145, 96, 70,255};
+
+// 5x7 bitmap alphabet. The menu needs no external font: each set bit is one
+// deliberately square pixel, at every size from tiny hints to the title.
+const unsigned int PIXEL_GLYPHS[45][7] = {
+    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
+    {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
+    {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
+    {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17},
+    {14, 4, 4, 4, 4, 4,14}, { 7, 2, 2, 2,18,18,12},
+    {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17},
+    {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16},
+    {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17},
+    {15,16,16,14, 1, 1,30}, {31, 4, 4, 4, 4, 4, 4},
+    {17,17,17,17,17,17,14}, {17,17,17,17,17,10, 4},
+    {17,17,17,21,21,21,10}, {17,17,10, 4,10,17,17},
+    {17,17,10, 4, 4, 4, 4}, {31, 1, 2, 4, 8,16,31},
+    {14,17,19,21,25,17,14}, { 4,12, 4, 4, 4, 4,14},
+    {14,17, 1, 2, 4, 8,31}, {30, 1, 1,14, 1, 1,30},
+    { 2, 6,10,18,31, 2, 2}, {31,16,16,30, 1, 1,30},
+    {14,16,16,30,17,17,14}, {31, 1, 2, 4, 8, 8, 8},
+    {14,17,17,14,17,17,14}, {14,17,17,15, 1, 1,14},
+    { 0, 0, 0,31, 0, 0, 0}, // 36: -
+    { 0, 0, 0, 0, 0,12,12}, // 37: .
+    { 0,12,12, 0,12,12, 0}, // 38: :
+    { 1, 1, 2, 4, 8,16,16}, // 39: /
+    { 0, 4, 4,31, 4, 4, 0}, // 40: +
+    { 4, 4, 4, 4, 4, 0, 4}, // 41: !
+    {14,17, 1, 2, 4, 0, 4}, // 42: ?
+    { 8, 4, 2, 1, 2, 4, 8}, // 43: >
+    { 0, 0, 0, 0, 0, 0, 0}  // 44: space / unsupported
+};
+
+int pixelTextWidth(const char* text, int scale) {
+    const int n = (int)std::string(text ? text : "").size();
+    return n > 0 ? (n * 6 - 1) * scale : 0;
+}
+
+void pixelText(const char* text, int x, int y, int scale, Color color) {
+    if (!text || scale <= 0) return;
+    for (const char* p = text; *p; ++p, x += scale * 6) {
+        char c = *p;
+        int idx = 44;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        if (c >= 'A' && c <= 'Z') idx = c - 'A';
+        else if (c >= '0' && c <= '9') idx = c - '0' + 26;
+        else if (c == '-') idx = 36;
+        else if (c == '.') idx = 37;
+        else if (c == ':') idx = 38;
+        else if (c == '/') idx = 39;
+        else if (c == '+') idx = 40;
+        else if (c == '!') idx = 41;
+        else if (c == '?') idx = 42;
+        else if (c == '>') idx = 43;
+        for (int row = 0; row < 7; ++row)
+            for (int col = 0; col < 5; ++col)
+                if (PIXEL_GLYPHS[idx][row] & (1u << (4 - col)))
+                    DrawRectangle(x + col * scale, y + row * scale,
+                                  scale, scale, color);
+    }
+}
+
+void pixelTextCenter(const char* text, int cx, int y, int scale, Color color) {
+    pixelText(text, cx - pixelTextWidth(text, scale) / 2, y, scale, color);
+}
+
+// Square-cornered panel with small stepped corners and a hard pixel shadow.
+void pixelPanel(int x, int y, int w, int h, Color fill, Color edge, Color shadow) {
+    DrawRectangle(x + 7, y + 8, w, h, shadow);
+    DrawRectangle(x + 4, y, w - 8, h, edge);
+    DrawRectangle(x, y + 4, w, h - 8, edge);
+    DrawRectangle(x + 8, y + 4, w - 16, h - 8, fill);
+    DrawRectangle(x + 4, y + 8, w - 8, h - 16, fill);
+}
+
+void menuSpark(int x, int y, int s, Color c) {
+    DrawRectangle(x - s, y - 3 * s, 2 * s, 6 * s, c);
+    DrawRectangle(x - 3 * s, y - s, 6 * s, 2 * s, c);
+    DrawRectangle(x - s, y - s, 2 * s, 2 * s, M_CREAM);
+}
+
+void menuPaw(int x, int y, int s, Color c) {
+    DrawRectangle(x - 3 * s, y - 3 * s, 2 * s, 3 * s, c);
+    DrawRectangle(x + s, y - 3 * s, 2 * s, 3 * s, c);
+    DrawRectangle(x - 5 * s, y - s, 2 * s, 3 * s, c);
+    DrawRectangle(x + 3 * s, y - s, 2 * s, 3 * s, c);
+    DrawRectangle(x - 3 * s, y + 2 * s, 6 * s, 3 * s, c);
+    DrawRectangle(x - 2 * s, y + s, 4 * s, 4 * s, c);
+}
 #endif
 
 // ---------------- Pure presentation mappings ----------------
@@ -309,6 +412,8 @@ void renderer::loadTextures() {
     iceOK_  = (texIce_.id  != 0);
     hatOK_  = (texHat_.id  != 0);
     if (hatOK_) SetTextureFilter(texHat_, TEXTURE_FILTER_POINT);
+
+    // The menu reuses the original animal portraits above (no extra textures).
 }
 
 void renderer::unloadTextures() {
@@ -319,10 +424,12 @@ void renderer::unloadTextures() {
     if (snowOK_) UnloadTexture(texSnow_);
     if (iceOK_)  UnloadTexture(texIce_);
     if (hatOK_)  UnloadTexture(texHat_);
-    for (int i = 0; i < 8; ++i) if (pieceOK_[i]) UnloadTexture(texPiece_[i]);
+    for (int i = 0; i < 8; ++i) {
+        if (pieceOK_[i]) UnloadTexture(texPiece_[i]);
+        pieceOK_[i] = false;
+    }
     grassOK_ = waterOK_ = woodOK_ = throneOK_ = false;
     snowOK_ = iceOK_ = hatOK_ = false;
-    for (int i = 0; i < 8; ++i) pieceOK_[i] = false;
 }
 #endif
 
@@ -1437,18 +1544,18 @@ void renderer::renderMenu(int page) {
     if (!inited_) return;
 #ifdef RENDERER_USE_RAYLIB
     BeginDrawing();
-    ClearBackground(C_BG);
-    // Same pale-oak backdrop as the board screen, so the menu feels like the
-    // same product rather than a separate launcher.
-    if (woodOK_) {
-        for (int ty = 0; ty < WINDOW_H; ty += TEX_SIZE)
-            for (int tx = 0; tx < WINDOW_W; tx += TEX_SIZE) {
-                Rectangle src = { 0, 0, (float)TEX_SIZE, (float)TEX_SIZE };
-                Rectangle dst = { (float)tx, (float)ty, (float)TEX_SIZE, (float)TEX_SIZE };
-                DrawTexturePro(texWood_, src, dst, Vector2{0,0}, 0, C_WHITE);
-            }
+    ClearBackground(M_BG);
+    // A quiet 24px checker/grid, rather than the board's wooden texture.
+    for (int y = 0; y < WINDOW_H; y += 24)
+        for (int x = 0; x < WINDOW_W; x += 24)
+            if ((x / 24 + y / 24) % 2 == 0)
+                DrawRectangle(x, y, 24, 24, Fade(M_GRID, 0.17f));
+    for (int x = 0; x < WINDOW_W; x += 48) {
+        DrawRectangle(x, 0, 24, 8, M_DARK);
+        DrawRectangle(x + 24, WINDOW_H - 8, 24, 8, M_DARK);
     }
-    DrawRectangle(0, 0, WINDOW_W, WINDOW_H, Fade(Color{250,248,244,255}, 0.46f));
+    DrawRectangle(0, 8, WINDOW_W, 4, M_GOLD);
+    DrawRectangle(0, WINDOW_H - 12, WINDOW_W, 4, M_GOLD);
     drawMenuPage(page);
     EndDrawing();
 #else
@@ -1467,144 +1574,128 @@ void renderer::renderMenu(int page) {
 }
 
 #ifdef RENDERER_USE_RAYLIB
-// A single menu portrait: white-rimmed rounded badge + centred animal texture,
-// optionally wearing the Santa hat. Reuses the already-loaded piece textures.
+// Head-only fallback, also drawn with square corners (never smooth circles).
 void renderer::drawMenuPortrait(int cx, int cy, ::rank r, side s, int size) {
-    const float half = size * 0.5f;
-    const Color body = (s == RED) ? C_RED : C_BLUE;
-    const Color edge = (s == RED) ? C_RED_EDGE : C_BLUE_EDGE;
-    Rectangle shadow = { cx - half + 3, cy - half + 6, (float)size, (float)size };
-    DrawRectangleRounded(shadow, 0.26f, 10, Fade(C_SHADOW, 0.30f));
-    Rectangle frame = { cx - half - 3, cy - half - 3,
-                        (float)size + 6, (float)size + 6 };
-    DrawRectangleRounded(frame, 0.26f, 10, C_WHITE);
-    Rectangle badge = { cx - half, cy - half, (float)size, (float)size };
-    DrawRectangleRounded(badge, 0.26f, 10, body);
-    DrawRectangleRoundedLines(badge, 0.26f, 10, edge);
+    (void)s;
+    const int half = size / 2;
     const int idx = static_cast<int>(r);
     if (idx >= 0 && idx < 8 && pieceOK_[idx]) {
-        const float pad = size * 0.10f;
-        Rectangle src = { 0, 0, (float)PIECE_TEX, (float)PIECE_TEX };
-        Rectangle dst = { cx - half + pad, cy - half + pad,
-                          (float)size - pad * 2.0f, (float)size - pad * 2.0f };
+        Rectangle src = { 0, 0, (float)texPiece_[idx].width, (float)texPiece_[idx].height };
+        Rectangle dst = { (float)(cx - half), (float)(cy - half),
+                          (float)size, (float)size };
         DrawTexturePro(texPiece_[idx], src, dst, Vector2{0,0}, 0, C_WHITE);
         if (shopSkinOn_ && hatOK_) {
-            const float hw = size * 0.86f;
             Rectangle hsrc = { 0, 0, (float)texHat_.width, (float)texHat_.height };
-            Rectangle hdst = { cx - hw * 0.5f, cy - half - size * 0.20f,
-                               hw, hw * (float)texHat_.height / (float)texHat_.width };
-            DrawTexturePro(texHat_, hsrc, hdst, Vector2{0,0}, 0, C_WHITE);
+            DrawTexturePro(texHat_, hsrc, dst, Vector2{0,0}, 0, C_WHITE);
         }
     } else {
-        DrawText(labelOf(r).c_str(), cx - size / 6, cy - size / 5,
-                 size / 2, C_WHITE);
+        pixelTextCenter(labelOf(r).c_str(), cx, cy - 7, 4, M_TEXT);
     }
 }
 
-// Small helper: one rounded menu button with shadow, hover lift and label.
+// The menu uses only the original portrait textures above.
+
+// Chunky buttons: square outline, stepped corners, highlight, hard drop shadow.
 static void menuButton(const StatusButton& b, int mx, int my, Color fill,
                        Color text, bool disabled, const char* sub) {
     const bool hover = !disabled && inButton(b, mx, my);
-    const int lift = hover ? 2 : 0;
-    Rectangle shadow = { (float)(b.x + 2), (float)(b.y + 5),
-                         (float)b.w, (float)b.h };
-    DrawRectangleRounded(shadow, 0.24f, 10, Fade(C_SHADOW, 0.28f));
-    Rectangle r = { (float)b.x, (float)(b.y - lift), (float)b.w, (float)b.h };
-    DrawRectangleRounded(r, 0.24f, 10, Fade(fill, disabled ? 0.30f : (hover ? 0.95f : 0.80f)));
-    DrawRectangleRoundedLines(r, 0.24f, 10,
-                              Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.98f : 0.75f)));
-    const int fs = (sub != 0) ? 26 : (b.h >= 60 ? 26 : 20);
-    const int tw = MeasureText(b.label, fs);
-    DrawText(b.label, b.x + (b.w - tw) / 2,
-             b.y - lift + (sub != 0 ? 16 : (b.h - fs) / 2), fs,
-             disabled ? Fade(text, 0.45f) : text);
-    if (sub != 0) {
-        const int sw = MeasureText(sub, 15);
-        DrawText(sub, b.x + (b.w - sw) / 2, b.y - lift + b.h - 30, 15,
-                 disabled ? Fade(text, 0.40f) : Fade(text, 0.80f));
+    const int lift = hover ? 3 : 0;
+    const Color face = disabled ? Fade(M_PEACH, 0.50f) : (hover ? M_CREAM : fill);
+    const Color ink = disabled ? Fade(text, 0.48f) : text;
+    pixelPanel(b.x, b.y - lift, b.w, b.h, face, M_DARK, M_SHADOW);
+    DrawRectangle(b.x + 8, b.y - lift + 8, b.w - 16, 4,
+                  Fade(M_CREAM, disabled ? 0.20f : 0.50f));
+    DrawRectangle(b.x + 8, b.y - lift + 12, 4, b.h - 24,
+                  Fade(M_CREAM, disabled ? 0.16f : 0.30f));
+    const int scale = sub ? 4 : (b.h >= 60 ? 4 : (b.h >= 52 ? 2 : 3));
+    const int ty = b.y - lift + (sub ? 15 : (b.h - 7 * scale) / 2);
+    pixelTextCenter(b.label, b.x + b.w / 2, ty, scale, ink);
+    if (sub) pixelTextCenter(sub, b.x + b.w / 2, b.y - lift + b.h - 25, 2,
+                             Fade(ink, 0.80f));
+    if (hover) {
+        menuSpark(b.x - 18, b.y + b.h / 2, 2, M_CREAM);
+        menuSpark(b.x + b.w + 18, b.y + b.h / 2, 2, M_CREAM);
     }
 }
 
-void renderer::drawMenuPage(int page) {
-    const Color cLab = {162,151,138,255};
-    const int mx = mouseX_, my = mouseY_;
+static void menuSelectedRing(const StatusButton& b) {
+    DrawRectangle(b.x - 7, b.y - 3, 4, b.h - 2, M_CREAM);
+    DrawRectangle(b.x + b.w + 3, b.y - 3, 4, b.h - 2, M_CREAM);
+    DrawRectangle(b.x - 3, b.y - 7, b.w + 6, 4, M_CREAM);
+    DrawRectangle(b.x - 3, b.y + b.h + 3, b.w + 6, 4, M_CREAM);
+}
 
-    // ---- Big title card ----
-    Rectangle cardSh = { 263, 103, 480, 214 };
-    DrawRectangleRounded(cardSh, 0.07f, 12, Fade(C_SHADOW, 0.30f));
-    Rectangle cardOut = { 258, 96, 490, 214 };
-    DrawRectangleRounded(cardOut, 0.07f, 12, C_FRAME);
-    Rectangle card = { 262, 100, 482, 206 };
-    DrawRectangleRounded(card, 0.07f, 12, C_CARD);
-
+void renderer::menuTitle() {
+    // User-confirmed layout (Menu_Layout_Editor.html coordinates, 2026-12-27).
+    // Eight 136px original heads wrap the title: both ends sit beside it,
+    // the centre stays close above it. The other four editor heads are off-canvas.
+    const ::rank animals[8] = { MOUSE, CAT, DOG, WOLF, LEOPARD, TIGER, LION, ELEPHANT };
+    const int xs[8]  = { 186, 264, 356, 442, 541, 642, 742, 814 };
+    const int ys[8]  = { 377, 306, 283, 270, 264, 285, 307, 375 };
+    const int sz[8]  = { 136, 136, 136, 136, 136, 136, 136, 136 };
+    for (int i = 0; i < 8; ++i) {
+        const int half = sz[i] / 2;
+        // A faint 4px-offset halo keeps pale fur distinct from the pale orange.
+        DrawRectangle(xs[i] - half + 5, ys[i] - half + 5, sz[i], sz[i],
+                      Fade(M_CREAM, 0.28f));
+        drawMenuPortrait(xs[i], ys[i], animals[i], i < 4 ? RED : BLUE, sz[i]);
+    }
     const char* title = "JUNGLE CHESS";
-    const int tfs = 52;
-    const int tw = MeasureText(title, tfs);
-    DrawText(title, 500 - tw / 2, 132, tfs, C_TEXT);
-    const char* sub = "THE ANIMAL BOARD GAME";
-    DrawText(sub, 500 - MeasureText(sub, 18) / 2, 200, 18, cLab);
-    DrawRectangle(330, 238, 340, 2, C_LINE);
+    const int tx = 500 - pixelTextWidth(title, 7) / 2;
+    pixelText(title, tx + 5, 348 + 6, 7, M_SHADOW);
+    pixelText(title, tx + 2, 348 + 2, 7, M_DARK);
+    pixelText(title, tx, 348, 7, M_CREAM);
+    pixelTextCenter("THE ANIMAL BOARD GAME", 500, 435, 3, M_TEXT);
+    DrawRectangle(240, 474, 160, 4, M_DARK);
+    DrawRectangle(600, 474, 160, 4, M_DARK);
+    menuSpark(460, 476, 2, M_CREAM);
+    menuSpark(540, 476, 2, M_CREAM);
+}
 
-    // Animal portraits flanking the card (wearing hats when the skin is on)
-    drawMenuPortrait(150, 190, LION,    RED,  108);
-    drawMenuPortrait(850, 190, ELEPHANT, BLUE, 108);
+void renderer::drawMenuPage(int page) {
+    const int mx = mouseX_, my = mouseY_;
+    menuPaw(100, 122, 5, Fade(M_ORANGE, 0.45f));
+    menuPaw(886, 212, 4, Fade(M_ORANGE, 0.40f));
+    menuPaw(116, 524, 4, Fade(M_ORANGE, 0.38f));
+    menuSpark(900, 84, 3, M_CREAM);
+    menuSpark(104, 358, 2, M_CREAM);
+    menuSpark(904, 442, 2, M_GOLD);
+    menuTitle();
 
     if (page == MENU_TITLE) {
-        // Little centre ornament: two tiny paws facing each other
-        drawMenuPortrait(438, 268, CAT,  RED,  46);
-        drawMenuPortrait(562, 268, WOLF, BLUE, 46);
-        const char* ver = "MVC EDITION";
-        DrawText(ver, 500 - MeasureText(ver, 15) / 2, 258, 15, cLab);
-
-        // ---- START ----
-        menuButton(MENU_START, mx, my, C_GOLD, C_TEXT, false, 0);
-        const char* hint = "CHOOSE YOUR MODE";
-        DrawText(hint, 500 - MeasureText(hint, 14) / 2, 462, 14, cLab);
-
-        // ---- Skin picker ----
-        DrawText("SKIN", 330, 528, 16, cLab);
+        pixelTextCenter("READY FOR A LITTLE ADVENTURE?", 500, 518, 2, M_TEXT);
+        menuButton(MENU_START, mx, my, M_GOLD, M_TEXT, false, 0);
+        pixelTextCenter("CHOOSE YOUR SKIN", 382, 659, 2, M_TEXT);
         const std::string pts = "POINTS " + std::to_string(shopPoints_) + " / 3";
-        DrawText(pts.c_str(), 600, 528, 14, cLab);
-        menuButton(MENU_SKIN_N, mx, my, C_HEAD, C_TEXT, false,
-                   shopSkinOn_ ? 0 : "SELECTED");
-        // Christmas is selectable only after redemption; locked shows a hint.
-        menuButton(MENU_SKIN_X, mx, my, C_BLUE, C_TEXT, !shopUnlocked_,
-                   shopUnlocked_ ? (shopSkinOn_ ? "SELECTED" : 0) : "LOCKED");
-        if (!shopUnlocked_) {
-            const char* lock = "FINISH 3 GAMES TO UNLOCK (REDEEM IN THE SHOP BAR)";
-            DrawText(lock, 500 - MeasureText(lock, 13) / 2, 624, 13, cLab);
-        }
-
-        // ---- QUIT + footer ----
-        menuButton(MENU_QUIT, mx, my, C_CARD, C_MUTED, false, 0);
-        const char* foot = "R RESTART   S SAVE   L LOAD   U UNDO   N AI   E REDEEM   K SKIN   ESC MENU";
-        DrawText(foot, 500 - MeasureText(foot, 13) / 2, 806, 13, cLab);
-        const char* foot2 = "TWO PLAYERS (HOT-SEAT)  /  VS COMPUTER (GREEDY AI)";
-        DrawText(foot2, 500 - MeasureText(foot2, 15) / 2, 836, 15, cLab);
+        pixelText(pts.c_str(), 510, 659, 2, M_TEXT);
+        menuButton(MENU_SKIN_N, mx, my, M_PEACH, M_TEXT, false, 0);
+        menuButton(MENU_SKIN_X, mx, my, M_ORANGE, M_CREAM, !shopUnlocked_, 0);
+        menuSelectedRing(shopSkinOn_ && shopUnlocked_ ? MENU_SKIN_X : MENU_SKIN_N);
+        const char* note = !shopUnlocked_
+            ? "CHRISTMAS: FINISH 3 GAMES + REDEEM IN SHOP"
+            : (shopSkinOn_ ? "CHRISTMAS ON: SNOW + ICE + SANTA HATS"
+                           : "NORMAL ON: CHRISTMAS IS UNLOCKED");
+        pixelTextCenter(note, 500, 762, 2, M_TEXT);
+        menuButton(MENU_QUIT, mx, my, M_PEACH, M_TEXT, false, 0);
     } else {
-        // ---- Mode picker ----
-        const char* head = "SELECT MODE";
-        DrawText(head, 500 - MeasureText(head, 22) / 2, 330, 22, C_TEXT);
-        menuButton(MENU_PVP, mx, my, C_RED, C_TEXT, false,
-                   "TWO PLAYERS ON ONE KEYBOARD - RED MOVES FIRST");
-        menuButton(MENU_PVE, mx, my, C_BLUE, C_TEXT, false,
-                   "YOU ARE RED, THE COMPUTER PLAYS BLUE");
+        pixelTextCenter("SELECT YOUR MODE", 500, 492, 3, M_TEXT);
+        menuButton(MENU_PVP, mx, my, M_GOLD, M_TEXT, false,
+                   "HOT-SEAT: RED MOVES FIRST");
+        menuButton(MENU_PVE, mx, my, M_PEACH, M_TEXT, false,
+                   "YOU ARE RED: COMPUTER IS BLUE");
         const char* note = shopUnlocked_
-            ? (shopSkinOn_ ? "SKIN: CHRISTMAS (SNOW / ICE / SANTA HATS)" : "SKIN: NORMAL")
-            : "SKIN: NORMAL  -  CHRISTMAS LOCKED";
-        DrawText(note, 500 - MeasureText(note, 16) / 2, 600, 16, cLab);
-        menuButton(MENU_BACK, mx, my, C_CARD, C_MUTED, false, 0);
-        drawMenuPortrait(150, 430, TIGER, RED,  96);
-        drawMenuPortrait(850, 430, DOG,   BLUE, 96);
+            ? (shopSkinOn_ ? "SKIN: CHRISTMAS" : "SKIN: NORMAL")
+            : "SKIN: NORMAL / CHRISTMAS LOCKED";
+        pixelTextCenter(note, 500, 754, 2, M_TEXT);
+        menuButton(MENU_BACK, mx, my, M_PEACH, M_TEXT, false, 0);
     }
 
-    // A few faint snow dots over the whole menu when the Christmas skin is on
+    // Christmas decoration stays pixel-shaped too, rather than round snow dots.
     if (shopSkinOn_) {
-        for (int i = 0; i < 26; ++i) {
+        for (int i = 0; i < 22; ++i) {
             const int sx = (i * 173 + 40) % WINDOW_W;
             const int sy = (i * 97 + 30) % WINDOW_H;
-            DrawCircle(sx, sy, 2.0f + (i % 3) * 0.5f,
-                       Fade(C_WHITE, 0.85f));
+            DrawRectangle(sx, sy, 4, 4, Fade(M_CREAM, 0.80f));
         }
     }
 }

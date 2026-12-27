@@ -44,6 +44,10 @@
 //       START opens a mode picker: TWO PLAYERS (hot-seat) or VS COMPUTER.
 //       The Controller owns the menu page, mode and skin; the View only draws
 //       and reports which menu button was hit. ESC in-game returns to the menu.
+//  v18  Menu restyle: warm orange pixel-art look. The original animal head
+//       textures sit above the centred JUNGLE CHESS title; every button moves
+//       to the bottom of the window. Text is drawn as chunky pixel glyphs
+//       (no font dependency) and buttons are hard-edged pixel panels.
 // ============================================================
 #ifndef RENDERER_H
 #define RENDERER_H
@@ -236,7 +240,7 @@ private:
     void drawShopBar();                                      // Bottom Christmas shop strip
     void drawMenuPage(int page);                             // v17 title / mode picker
     void drawMenuPortrait(int cx, int cy, ::rank r, side s, int size);
-
+    void menuTitle();
     // ---- Pure presentation animation (private cache, never touches Model) ----
     struct PieceSnap { int x, y; ::rank r; side s; };
     struct MoveAnim  { int fx, fy, tx, ty; ::rank r; side s; double t0; };
