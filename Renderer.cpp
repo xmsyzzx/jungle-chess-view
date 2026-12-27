@@ -73,16 +73,24 @@ namespace {
 // ---------------- Layout constants ----------------
 const int PANEL_X     = 600;
 const int PANEL_W     = 260;
-// v8: no SAVE/LOAD buttons, that area is now step-by-step status text.
-// v9: RESTART is the only button in the status panel, at the bottom.
+// v15: five English status buttons below MOVE LOG (SAVE / LOAD / RESTART /
+// UNDO / AI). Coordinates MUST match GameController::BUTTONS.
 const int LOG_X       = PANEL_X + 20;
 const int LOG_TOP     = 466;          // y of the first MOVE LOG line
 const int LOG_LINE_H  = 24;
 const int LOG_MAX     = 6;
-const int RESTART_X   = PANEL_X + 20; // RESTART button bounds (screen pixels)
-const int RESTART_Y   = 648;
-const int RESTART_W   = PANEL_W - 40;
-const int RESTART_H   = 40;
+struct StatusButton { int x, y, w, h; const char* label; };
+enum StatusBtnId { SB_SAVE = 0, SB_LOAD, SB_RESTART, SB_UNDO, SB_AI };
+const StatusButton STATUS_BTNS[5] = {
+    { 620, 612,  68, 40, "SAVE"    }, // SAVE / LOAD / UNDO on the upper row
+    { 696, 612,  68, 40, "LOAD"    },
+    { 696, 660, 144, 40, "RESTART" }, // wide RESTART + AI on the lower row
+    { 772, 612,  68, 40, "UNDO"    },
+    { 620, 660,  68, 40, "AI"      }
+};
+bool inButton(const StatusButton& b, int px, int py) {
+    return px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h;
+}
 const int TEX_SIZE    = 512;   // Terrain texture size
 const int PIECE_TEX   = 384;   // Portrait texture size (96 grids x 4px)
 const int CONFETTI_N  = 36;          // Ribbons / paper bits (see make_confetti.py)
@@ -360,16 +368,13 @@ bool renderer::pixelToCell(int px, int py, int& x, int& y) {
     return true;
 }
 
-// v9: RESTART is the only clickable area in the status panel. The View only
-// reports the hit; resetting the game is the Controller / Model's job.
-bool renderer::hitRestartButton(int px, int py) {
-    return px >= RESTART_X && px <= RESTART_X + RESTART_W &&
-           py >= RESTART_Y && py <= RESTART_Y + RESTART_H;
-}
-// v8: SAVE / LOAD options were removed. These no-ops exist only so old
-// Controller calls still link; they always return false.
-bool renderer::hitSaveButton(int px, int py) { (void)px; (void)py; return false; }
-bool renderer::hitLoadButton(int px, int py) { (void)px; (void)py; return false; }
+// v15: pure hit tests, no side effects. The View reports which button was
+// clicked; save / load / restart / undo / AI actions belong to the Controller.
+bool renderer::hitSaveButton(int px, int py)    { return inButton(STATUS_BTNS[SB_SAVE], px, py); }
+bool renderer::hitLoadButton(int px, int py)    { return inButton(STATUS_BTNS[SB_LOAD], px, py); }
+bool renderer::hitRestartButton(int px, int py) { return inButton(STATUS_BTNS[SB_RESTART], px, py); }
+bool renderer::hitUndoButton(int px, int py)    { return inButton(STATUS_BTNS[SB_UNDO], px, py); }
+bool renderer::hitAiButton(int px, int py)      { return inButton(STATUS_BTNS[SB_AI], px, py); }
 
 void renderer::setSelection(int x, int y,
                             const std::vector<std::pair<int, int> >& legalTargets) {
@@ -1086,33 +1091,42 @@ void renderer::drawSelection(const Cell& cell) {
 }
 
 // ============================================================
-//  Status-panel RESTART button (English only, hit test in hitRestartButton)
+//  Status-panel buttons (English only; hit tests are the hit* functions)
 // ============================================================
 #ifdef RENDERER_USE_RAYLIB
-void renderer::drawRestartButton() {
-    const bool hover = hitRestartButton(mouseX_, mouseY_);
-    Rectangle shadow = { (float)(RESTART_X + 2), (float)(RESTART_Y + 4),
-                         (float)RESTART_W, (float)RESTART_H };
-    DrawRectangleRounded(shadow, 0.28f, 8, Fade(C_SHADOW, 0.30f));
-    Rectangle r = { (float)RESTART_X, (float)RESTART_Y,
-                    (float)RESTART_W, (float)RESTART_H };
-    DrawRectangleRounded(r, 0.28f, 8,
-                         Fade(C_GOLD, hover ? 0.82f : 0.52f));
-    DrawRectangleRoundedLines(r, 0.28f, 8,
-                              Fade(C_WHITE, hover ? 0.95f : 0.72f));
-    const char* label = "RESTART";
-    const int fs = 17;
-    const int tw = MeasureText(label, fs);
-    DrawText(label, RESTART_X + (RESTART_W - tw) / 2,
-             RESTART_Y + (RESTART_H - fs) / 2, fs, C_TEXT);
-    // Small circular arrow hint on both sides, drawn with short line segments
-    for (int s = -1; s <= 1; s += 2) {
-        const int ax = RESTART_X + (s < 0 ? 30 : RESTART_W - 30);
-        const int ay = RESTART_Y + RESTART_H / 2;
-        DrawCircleLines(ax, ay, 7, Fade(C_TEXT, 0.55f));
-        DrawLineEx(Vector2{(float)(ax + s * 7), (float)(ay - 3)},
-                   Vector2{(float)(ax + s * 10), (float)(ay + 1)}, 2.0f,
-                   Fade(C_TEXT, 0.55f));
+void renderer::drawStatusButtons() {
+    for (int i = 0; i < 5; ++i) {
+        const StatusButton& b = STATUS_BTNS[i];
+        const bool hover    = inButton(b, mouseX_, mouseY_);
+        const bool disabled = (i == SB_UNDO && !canUndo_);
+        const bool active   = (i == SB_AI && aiMode_);
+
+        Rectangle shadow = { (float)(b.x + 2), (float)(b.y + 4),
+                             (float)b.w, (float)b.h };
+        DrawRectangleRounded(shadow, 0.28f, 8, Fade(C_SHADOW, 0.30f));
+        Rectangle r = { (float)b.x, (float)b.y, (float)b.w, (float)b.h };
+        Color fill = (i == SB_RESTART) ? C_GOLD : (active ? C_BLUE : C_HEAD);
+        DrawRectangleRounded(r, 0.28f, 8,
+                             Fade(fill, disabled ? 0.28f : (hover ? 0.92f : 0.62f)));
+        DrawRectangleRoundedLines(r, 0.28f, 8,
+                                  Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.95f : 0.72f)));
+
+        const int fs = (b.w > 100) ? 17 : 14;
+        const int tw = MeasureText(b.label, fs);
+        DrawText(b.label, b.x + (b.w - tw) / 2, b.y + (b.h - fs) / 2, fs,
+                 disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
+
+        // Small circular arrow hints on both sides of RESTART
+        if (i == SB_RESTART) {
+            for (int s = -1; s <= 1; s += 2) {
+                const int ax = b.x + (s < 0 ? 30 : b.w - 30);
+                const int ay = b.y + b.h / 2;
+                DrawCircleLines(ax, ay, 7, Fade(C_TEXT, 0.55f));
+                DrawLineEx(Vector2{(float)(ax + s * 7), (float)(ay - 3)},
+                           Vector2{(float)(ax + s * 10), (float)(ay + 1)}, 2.0f,
+                           Fade(C_TEXT, 0.55f));
+            }
+        }
     }
 }
 #endif
@@ -1163,7 +1177,7 @@ void renderer::drawUI(const Game& game, int stepCount) {
              Color{160,138,106,255});
     DrawRectangle(PANEL_X + 20, BOARD_Y + 294, PANEL_W - 40, 2, C_LINE);
 
-    // ---- v8 step status area: the old SAVE / LOAD buttons were removed ----
+    // ---- v15 step status area + five English buttons ----
     // All content is display copies from the Controller (capTargets_ / moveLog_);
     // the View computes no rules, reads no saves, changes no Model. English ASCII text only
     // (raylib default font has no CJK glyphs).
@@ -1192,8 +1206,8 @@ void renderer::drawUI(const Game& game, int stepCount) {
         DrawText(moveLog_[total - 1 - i].c_str(), LOG_X,
                  LOG_TOP + i * LOG_LINE_H, 14, cLog);
 
-    // v9: RESTART is the only interactive option in the status panel
-    drawRestartButton();
+    // v15: five interactive options in the status panel (Controller owns actions)
+    drawStatusButtons();
 
     // Victory entrance animation (detects isover() change, display only)
     drawWinOverlay(game);
@@ -1207,7 +1221,7 @@ void renderer::drawUI(const Game& game, int stepCount) {
     consoleUI_.push_back("MAP   : ~~~ river / TRAP / DEN / . land");
     consoleUI_.push_back("PIECE : R-E8 = RED Elephant(8), B-M1 = BLUE Mouse(1)");
     consoleUI_.push_back("HILITE: [..] selected / +.. move / *.. capturable (Controller)");
-    consoleUI_.push_back("BUTTON: RESTART (Controller resets the Model)");
+    consoleUI_.push_back("BUTTONS: SAVE / LOAD / RESTART / UNDO / AI (Controller owns actions)");
     consoleUI_.push_back("SFX   : STEP / SWIM / RIVER / TRAP / CAPTURE / DEN (CORONATION)");
     consoleUI_.push_back(std::string("SKIN  : ") +
                          (xmasOn_ ? "CHRISTMAS (SNOW / ICE / SANTA HATS)" : "NORMAL"));

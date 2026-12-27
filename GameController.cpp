@@ -56,6 +56,7 @@ void GameController::run() {
         }
 
         // 每帧把 Controller 拥有的界面状态推给 View（View 只读，不回传）
+        renderer_.setMousePos(GetMouseX(), GetMouseY());  // 按钮 hover 反馈所需
         renderer_.setctrlinfo(hasselection_, selx_, sely_, aimode_, !undostack_.empty());
         renderer_.render(game_);             // 刷新显示（View 只读 game_）
     }

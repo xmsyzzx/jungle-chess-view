@@ -59,14 +59,15 @@ private:
     std::vector<std::string> undostack_; // 悔棋快照文件名栈（后进先出）
 
     // ---- 数据驱动的按钮表：加按钮 = 加一行 ----
-    // ⚠️ 坐标是默认值，必须和 B 的 drawUI 实际绘制对齐
+    // 已和 B 的 Renderer.cpp / STATUS_BTNS 完全对齐（英文标签，全大写）。
+    // 顺序必须和下面的 btnid 枚举一致；改动时两边一起改。
     struct button { int x, y, w, h; const char* label; };
     static constexpr button BUTTONS[] = {
-        { 580,  60, 100, 40, "存档" },
-        { 580, 120, 100, 40, "读档" },
-        { 580, 180, 100, 40, "再来一局" },
-        { 580, 240, 100, 40, "悔棋" },
-        { 580, 300, 100, 40, "人机/人人" },
+        { 620, 612,  68, 40, "SAVE"    },
+        { 696, 612,  68, 40, "LOAD"    },
+        { 696, 660, 144, 40, "RESTART" },
+        { 772, 612,  68, 40, "UNDO"    },
+        { 620, 660,  68, 40, "AI"      },
     };
     enum btnid { BTN_SAVE = 0, BTN_LOAD, BTN_RESTART, BTN_UNDO, BTN_AI };
     bool hitbutton(int btn, int mouseX, int mouseY) const;
@@ -90,10 +91,10 @@ private:
     void aiMove();            // 电脑走一步：贪心吃大子，否则随机走
 
     // ---- 常量 ----
-    // ⚠️ 布局常量必须和 B（renderer）的实际绘制一致
-    static constexpr int CELL_SIZE      = 80;   // 每格像素边长（示例值，以 B 为准）
-    static constexpr int BOARD_OFFSET_X = 0;    // 棋盘左上角在窗口中的 x 偏移
-    static constexpr int BOARD_OFFSET_Y = 0;    // 棋盘左上角在窗口中的 y 偏移
+    // 已和 B 的 renderer::CELL / BOARD_X / BOARD_Y 对齐（否则点格子会整体错位）
+    static constexpr int CELL_SIZE      = 72;   // renderer::CELL
+    static constexpr int BOARD_OFFSET_X = 60;   // renderer::BOARD_X
+    static constexpr int BOARD_OFFSET_Y = 60;   // renderer::BOARD_Y
     static constexpr int COLS = 7;              // 列数：x ∈ [0, 6]
     static constexpr int ROWS = 9;              // 行数：y ∈ [0, 8]
     static constexpr int AI_DELAY_FRAMES = 45;  // AI 思考延迟（约 0.75 秒 @60帧）

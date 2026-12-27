@@ -32,6 +32,9 @@
 //  v14  Optional Christmas skin: Controller calls setChristmasSkin(true)
 //       after a shop redemption. The View only swaps textures (snow / ice /
 //       Santa hat) and never stores points or unlock state.
+//  v15  SAVE / LOAD / UNDO / AI buttons restored alongside RESTART (five
+//       English buttons in one aligned row group). hit*Button() are real hit
+//       tests now; UNDO dims when no snapshot, AI lights up in AI mode.
 // ============================================================
 #ifndef RENDERER_H
 #define RENDERER_H
@@ -72,7 +75,7 @@
 //  If your raylib was built without the audio module (SUPPORT_MODULE_RAUDIO),
 //  compile with -DRENDERER_NO_AUDIO; no audio code, no compile errors.
 // ------------------------------------------------------------
-#if defined(RENDERER_USE_RAYLIB) && !defined(RENDERER_NO_AUDIO)
+#if defined(RENDERER_USE_RAYLIB) && !defined(RENDERER_NO_AUDIO) && !defined(RENDERER_AUDIO_ON)
 #define RENDERER_AUDIO_ON
 #endif
 
@@ -116,13 +119,18 @@ public:
     // ---- Read-only tools for the Controller (pure math, no side effects) ----
     static bool pixelToCell(int px, int py, int& x, int& y);
     static void cellToPixel(int x, int y, int& px, int& py);
-    // v9: RESTART is the only button in the status panel. On a click the
-    // Controller calls hitRestartButton() and resets the Model itself.
+    // v15: five status-panel buttons, all English, drawn by the View.
+    // The View only draws them and reports hits; every action (save / load /
+    // restart / undo / AI toggle) belongs to the Controller. Keep these
+    // rectangles in sync with GameController::BUTTONS:
+    //   SAVE    (620,612, 68,40)   LOAD  (696,612, 68,40)
+    //   UNDO    (772,612, 68,40)   AI    (620,660, 68,40)
+    //   RESTART (696,660,144,40)
     static bool hitRestartButton(int px, int py);
-    // Compatibility placeholders: SAVE / LOAD were removed in v8, these two
-    // always return false so old calls from C still link (no need to call).
     static bool hitSaveButton(int px, int py);
     static bool hitLoadButton(int px, int py);
+    static bool hitUndoButton(int px, int py);
+    static bool hitAiButton(int px, int py);
 
     // ---- Presentation state fed by the Controller (never written to Model) ----
     void setSelection(int x, int y,
@@ -180,7 +188,7 @@ private:
     void drawTerrainCell(const Board& board, int x, int y);  // One terrain cell
     void drawPieceBadge(int cx, int cy, ::rank r, side s, float scale = 1.0f);
     void drawFallbackTerrain(int px, int py, int kind);       // Missing texture fallback
-    void drawRestartButton();                                // Status-panel button
+    void drawStatusButtons();                                // Status-panel buttons
 
     // ---- Pure presentation animation (private cache, never touches Model) ----
     struct PieceSnap { int x, y; ::rank r; side s; };
