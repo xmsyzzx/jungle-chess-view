@@ -1,9 +1,8 @@
 // ============================================================
 //  saveload.cpp —— 文件 I/O 实现（存档 / 读档 / 悔棋快照共用）
-//  硬门槛：文件 I/O。存档格式固定，且 Controller 的悔棋直接复用
-//  save / load 拍快照，所以格式保持稳定：
-//    首行魔法字 + 当前方 + 状态 + 16 行"side rank x y alive"
-//  saveload 是 game 的 friend，可直接访问 owned_ / board_ / currentside_ / state_。
+//  ⚠️ 临时替身：A 尚未交付 Model 实现，本文件由 C 代写以跑通整合 Demo。
+//     格式：首行魔法字 + 当前方 + 状态 + 16 行"side rank x y alive"
+//     （分工文档建议的固定格式）。A 正式交付后整文件替换。2026-12-27
 // ============================================================
 #include "saveload.h"
 #include "piece.h"

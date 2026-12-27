@@ -1,9 +1,9 @@
 // ============================================================
 // GameController.cpp —— 控制器实现（成员 C）· v5
 // 数据流（唯一正确方向）：
-//   输入(鼠标/键盘/电脑) → doTryMove → game_.trymove(改数据)
-//                        → game_.checkwin / switchturn
-//                        → renderer_.render(game_)（刷新显示）
+//   出招者(人类/电脑) → movePhase → doTryMove → game_.trymove(改数据)
+//                     → game_.checkwin / switchturn
+//                     → renderer_.render(game_)（刷新显示）
 // ============================================================
 #include "GameController.h"
 
@@ -20,7 +20,6 @@
 namespace {
     const char* const SAVE_PATH = "save.txt";   // 存档文件
     const char* const LOG_PATH  = "moves.log";  // 棋谱文件
-    const char* const SHOP_PATH = "shop.txt";   // v5 商店积分/解锁/装备
 
     // 面板行用的等级代号（ASCII，B 的 MOVE LOG 不解析、只展示）
     // 参数写 ::rank：A 的 saveload.h 里有 using namespace std，裸写 rank 会
@@ -36,78 +35,85 @@ namespace {
 }
 
 GameController::GameController(game& g, renderer& r)
-    : phase_(PHASE_PLAYING), screen_(SCR_MENU), game_(g), renderer_(r),
+    : phase_(PHASE_PLAYING), game_(g), renderer_(r),
+      human_(), bot_(g),
+      aimode_(false), xmas_(false), stuckframes_(0),
       selx_(-1), sely_(-1), hasselection_(false),
-      aimode_(false), aicooldown_(AI_DELAY_FRAMES), step_(0),
-      shopPoints_(0), shopUnlocked_(false), shopSkinOn_(false),
-      shopScoredThisRound_(false) {
+      step_(0) {
     // 棋盘初始化（摆子）是 Model 的事，在 game 构造时完成，不归我管。
-    loadShop();                       // 重启程序后积分/解锁状态不丢
-    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // 首帧即正确外观
 }
 
-// ------------------------------------------------------------
-// 主循环：init → 快捷键/鼠标/AI → 推送界面状态 → 渲染 → shutdown
-// 窗口、纹理、音频的创建与销毁全部只在 View（renderer）里，见其 init/shutdown。
-// ------------------------------------------------------------
+// ============================================================
+//  主循环四相
+// ============================================================
 void GameController::run() {
-    renderer_.init();
-    bool quit = false;                 // 菜单 QUIT 按钮置位，正常走 shutdown
-    while (!quit && !renderer_.shouldClose()) {
-        // v6：菜单页只处理菜单输入，棋盘/快捷键/AI 全部暂停
-        if (screen_ != SCR_GAME) {
-            renderer_.setMousePos(GetMouseX(), GetMouseY());
-            renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);
-            if (IsKeyPressed(KEY_ESCAPE)) screen_ = SCR_MENU;
-            if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-                const int mx = GetMouseX(), my = GetMouseY();
-                if (screen_ == SCR_MENU && renderer::hitMenuQuit(mx, my)) {
-                    quit = true;
-                    continue;
-                }
-                menuClick(mx, my);
-            }
-            renderer_.renderMenu(screen_ == SCR_MENU ? renderer::MENU_TITLE
-                                                     : renderer::MENU_MODE);
-            continue;
-        }
-
-        // 快捷键 R/S/L/U/N —— 调和按钮完全相同的动作函数
-        if (IsKeyPressed(KEY_R)) restartRound();
-        if (IsKeyPressed(KEY_S)) doSave();
-        if (IsKeyPressed(KEY_L)) doLoad();
-        if (IsKeyPressed(KEY_U)) doUndo();
-        if (IsKeyPressed(KEY_N)) toggleAi();
-        if (IsKeyPressed(KEY_E)) doRedeem();   // v5 兑换（= REDEEM 按钮）
-        if (IsKeyPressed(KEY_K)) toggleSkin(); // v5 换肤（= SKIN 按钮）
-        if (IsKeyPressed(KEY_ESCAPE)) backToMenu();  // v6 回主菜单
-
-        // 鼠标：像素坐标交给路由入口
-        if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-            handleClick(GetMouseX(), GetMouseY());
-        }
-
-        // 人机模式：轮到蓝方电脑，冷却走完由"自动输入源"出手
-        if (aimode_ && phase_ == PHASE_PLAYING && game_.getcurrentside() == BLUE) {
-            if (aicooldown_ > 0) --aicooldown_;
-            else aiMove();
-        } else {
-            aicooldown_ = AI_DELAY_FRAMES;   // 轮到人类时重置冷却
-        }
-
-        pushFrameUI();                       // 推送选中/高亮/面板行/模式/悔棋可用
-        renderer_.render(game_, step_);      // 刷新显示（View 只读 game_）
+    renderer_.init();                        // 窗口/纹理/音频只在 View 里初始化
+    while (!renderer_.shouldClose()) {
+        inputPhase();                        // 1. 收输入
+        movePhase();                         // 2. 出招 → 统一走子管道
+        uiPhase();                           // 3. 推送界面状态
+        viewPhase();                         // 4. 渲染
     }
     renderer_.shutdown();                    // 析构里也会兜底调用（幂等）
 }
 
 // ------------------------------------------------------------
-// 每帧推送：把 Controller 拥有的界面状态喂给 View
-// （View 不知道 Controller 存在，Controller 主动推、View 只读）
+// 相 1：收输入。键盘走查表（加快捷键 = 加一行），鼠标走路由。
 // ------------------------------------------------------------
-void GameController::pushFrameUI() {
-    renderer_.setMousePos(GetMouseX(), GetMouseY());     // 按钮悬停反馈
-    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // v5 商店显示副本
+void GameController::inputPhase() {
+    // 数据驱动的键位表：{按键, 动作函数}
+    static const struct hotkey { int key; void (GameController::*fn)(); } HOTKEYS[] = {
+        { KEY_R, &GameController::restartRound },
+        { KEY_S, &GameController::doSave       },
+        { KEY_L, &GameController::doLoad       },
+        { KEY_U, &GameController::doUndo       },
+        { KEY_N, &GameController::toggleAi     },
+        { KEY_X, &GameController::toggleSkin   },
+    };
+    for (const hotkey& h : HOTKEYS)
+        if (IsKeyPressed(h.key)) (this->*h.fn)();
+
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        handleClick(GetMouseX(), GetMouseY());
+    }
+}
+
+// ------------------------------------------------------------
+// 相 2：出招。Controller 不关心对面是人还是电脑 ——
+// 按模式与当前回合选出招者，问它要一手棋，交给统一管道。
+// ------------------------------------------------------------
+void GameController::movePhase() {
+    if (phase_ != PHASE_PLAYING) { human_.clear(); return; }
+
+    moveprovider& p = (aimode_ && game_.getcurrentside() == BLUE)
+                        ? static_cast<moveprovider&>(bot_)
+                        : static_cast<moveprovider&>(human_);
+
+    int fx, fy, tx, ty;
+    if (p.nextmove(fx, fy, tx, ty)) {
+        doTryMove(fx, fy, tx, ty);           // 人类和电脑走同一条管道
+        stuckframes_ = 0;
+        return;
+    }
+
+    // 人机模式下电脑迟迟不出手（理论上只在"蓝方被困死"发生）
+    // → 请 Model 判胜负，避免死循环（Provider 只产棋不判胜负，分工如此）
+    if (aimode_ && game_.getcurrentside() == BLUE && ++stuckframes_ > 120) {
+        game_.checkwin();
+        stuckframes_ = 0;
+        if (game_.isover()) {
+            hasselection_ = false;
+            targets_.clear(); caps_.clear();
+            phase_ = PHASE_OVER;
+        }
+    }
+}
+
+// ------------------------------------------------------------
+// 相 3：推送界面状态。Controller 主动推、View 只读不回传。
+// ------------------------------------------------------------
+void GameController::uiPhase() {
+    renderer_.setMousePos(GetMouseX(), GetMouseY());     // RESTART 悬停反馈
     renderer_.setctrlinfo(hasselection_, selx_, sely_,
                           aimode_, !undostack_.empty());
     if (hasselection_) {
@@ -115,28 +121,24 @@ void GameController::pushFrameUI() {
         renderer_.setCaptureTargets(caps_);              // 橙色双圈：可吃
     }
     renderer_.setMoveLog(panellines_);                   // MOVE LOG 面板
+    renderer_.setChristmasSkin(xmas_);                   // 皮肤开关归 Controller
 }
 
 // ------------------------------------------------------------
-// 输入路由：商店按钮 → 状态面板按钮 → 棋盘
+// 相 4：渲染。
+// ------------------------------------------------------------
+void GameController::viewPhase() {
+    renderer_.render(game_, step_);
+}
+
+// ------------------------------------------------------------
+// 输入路由：RESTART 按钮 → 棋盘
 // ------------------------------------------------------------
 void GameController::handleClick(int mouseX, int mouseY) {
-    // —— 第 0 层：底部商店条的 REDEEM / SKIN（v5，View 只报命中）——
-    if (renderer::hitRedeemButton(mouseX, mouseY)) { doRedeem();   return; }
-    if (renderer::hitSkinButton(mouseX, mouseY))   { toggleSkin(); return; }
-
-    // —— 第 1 层：状态面板五个按钮（任何阶段都可用，数据驱动查表命中）——
-    for (int i = BTN_SAVE; i <= BTN_AI; ++i) {
-        if (hitbutton(i, mouseX, mouseY)) {
-            switch (i) {
-                case BTN_SAVE:    doSave();       break;
-                case BTN_LOAD:    doLoad();       break;
-                case BTN_RESTART: restartRound(); break;
-                case BTN_UNDO:    doUndo();       break;
-                case BTN_AI:      toggleAi();     break;
-            }
-            return;
-        }
+    // —— 第 1 层：B 状态面板上画出来的 RESTART 按钮（任何阶段都可用）——
+    if (renderer::hitRestartButton(mouseX, mouseY)) {
+        restartRound();
+        return;
     }
 
     // —— 第 2 层：棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
@@ -152,7 +154,7 @@ void GameController::handleClick(int mouseX, int mouseY) {
 // ------------------------------------------------------------
 // 人类的核心交互（开工清单第四节定死的流程）：
 //   未选中 → 只选"当前回合那方"的兽
-//   已选中 → 点自己另一只兽=改选；点目标格=走子；点已选兽=取消
+//   已选中 → 点自己另一只兽=改选；点目标格=投喂 humanpicker；点已选兽=取消
 // ------------------------------------------------------------
 void GameController::onCellClicked(int x, int y) {
     piece* p = game_.getboard().pieceat(x, y);   // 这格站着的兽（可能为空）
@@ -182,8 +184,8 @@ void GameController::onCellClicked(int x, int y) {
         return;
     }
 
-    // 点的是目标格（空格或敌兽）→ 走统一走子管道（成败都收尾）
-    doTryMove(selx_, sely_, x, y);
+    // 点的是目标格（空格或敌兽）→ 投喂给出招者，下一帧由统一管道执行
+    human_.offer(selx_, sely_, x, y);
     hasselection_ = false;
     targets_.clear(); caps_.clear();
 }
@@ -261,16 +263,6 @@ void GameController::processTurn() {
     if (game_.isover()) {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
-        // v5 计分：一局只在"首次判出胜负"时 +1 分。
-        // shopScoredThisRound_ 保证悔棋把输局救回来再赢不会重复刷分；
-        // 已解锁或已达 3 分后不再累加，界面 POINTS 永远是 0..3。
-        if (!shopScoredThisRound_) {
-            shopScoredThisRound_ = true;
-            if (!shopUnlocked_ && shopPoints_ < SHOP_COST) {
-                ++shopPoints_;
-                saveShop();
-            }
-        }
         phase_ = PHASE_OVER;     // 状态机切换：棋盘冻结，等"再来一局"/读档/悔棋
         // 谁赢不用我画 —— B 的状态面板读 game_.getstate()/getwinner() 显示
     } else {
@@ -289,7 +281,9 @@ void GameController::restartRound() {
     undostack_.clear();          // 棋局重开，旧快照全部作废
     panellines_.clear();
     step_ = 0;
-    shopScoredThisRound_ = false; // 新的一局可以再计 1 分（积分本身不清空）
+    stuckframes_ = 0;
+    human_.clear();              // 没走出去的旧投喂作废
+    bot_.reset();                // 电脑重新开始冷却计时
     phase_ = PHASE_PLAYING;
 
     std::ofstream log(LOG_PATH); // 截断重写棋谱，标记新对局
@@ -313,7 +307,8 @@ void GameController::doLoad() {
         undostack_.clear();      // 读进的局面与旧快照无关
         panellines_.clear();
         step_ = 0;
-        shopScoredThisRound_ = game_.isover(); // 读进已结束的档不重复计分
+        stuckframes_ = 0;
+        human_.clear();
         phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
 
         std::ofstream log(LOG_PATH);
@@ -335,152 +330,21 @@ void GameController::doUndo() {
     }
     hasselection_ = false;
     targets_.clear(); caps_.clear();
+    human_.clear();              // 旧投喂作废
     phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;   // 输了也能悔棋复活
 }
 
 // ------------------------------------------------------------
-// 动作 5：人机/人人切换（N 键）
+// 动作 5：人机/人人切换（N 键）—— 只是换策略，不写任何走子逻辑
 // ------------------------------------------------------------
 void GameController::toggleAi() {
     aimode_ = !aimode_;
-    aicooldown_ = AI_DELAY_FRAMES;
+    bot_.reset();
 }
 
 // ------------------------------------------------------------
-// 电脑走一步（蓝方）：AI 是"自动输入源"，不是规则引擎 ——
-// 合法性、吃子判定全部询问 Model 的公开接口，AI 不自己发明规则。
-// 策略：贪心 —— 能吃就吃最大的子；不能吃就从合法着法里随机挑一步。
+// 动作 6：圣诞皮肤切换（X 键）—— 开关归 Controller，换装归 View
 // ------------------------------------------------------------
-void GameController::aiMove() {
-    struct cand { int fx, fy, tx, ty; int score; };   // 一个候选着法
-    std::vector<cand> cs;
-
-    // 收集全部合法着法（含跳河/下水，合法性由 islegalmove 一手包办）
-    for (int fx = 0; fx < renderer::COLS; ++fx) {
-        for (int fy = 0; fy < renderer::ROWS; ++fy) {
-            piece* p = game_.getboard().pieceat(fx, fy);
-            if (p == nullptr || !p->isalive() || p->getside() != game_.getcurrentside())
-                continue;
-
-            for (int tx = 0; tx < renderer::COLS; ++tx) {
-                for (int ty = 0; ty < renderer::ROWS; ++ty) {
-                    if (!game_.islegalmove(fx, fy, tx, ty)) continue;
-                    int sc = 0;
-                    piece* d = game_.getboard().pieceat(tx, ty);
-                    if (d != nullptr && d->isalive() && d->getside() != p->getside()
-                        && game_.caneat(*p, *d)) {
-                        sc = 10 + static_cast<int>(d->getrank());  // 吃大子分高
-                    }
-                    cand c = { fx, fy, tx, ty, sc };
-                    cs.push_back(c);
-                }
-            }
-        }
-    }
-
-    if (cs.empty()) {          // 被困死：交给 Model 判，避免死循环
-        game_.checkwin();
-        return;
-    }
-
-    // 找最高分（吃子），同分里随机挑一个，避免每局走法一模一样
-    int best = 0;
-    for (size_t i = 0; i < cs.size(); ++i)
-        if (cs[i].score > best) best = cs[i].score;
-
-    std::vector<cand> top;
-    for (size_t i = 0; i < cs.size(); ++i)
-        if (cs[i].score == best) top.push_back(cs[i]);
-
-    const cand& mv = top[GetRandomValue(0, static_cast<int>(top.size()) - 1)];
-    doTryMove(mv.fx, mv.fy, mv.tx, mv.ty);
-}
-
-// ------------------------------------------------------------
-// 按钮命中检测：一套代码测状态面板所有按钮（矩形区域）
-// ------------------------------------------------------------
-bool GameController::hitbutton(int btn, int mouseX, int mouseY) const {
-    const button& b = BUTTONS[btn];
-    return mouseX >= b.x && mouseX < b.x + b.w &&
-           mouseY >= b.y && mouseY < b.y + b.h;
-}
-
-// ------------------------------------------------------------
-// v5 积分制商店：完成 3 局 → 兑换圣诞皮肤（雪地 / 冰河 / 圣诞帽）
-// 边界：计分、解锁、兑换、持久化全在 Controller；View 只画商店条，
-//       A 的 Model 完全不用为商店改代码。
-// shop.txt 三个整数：points unlocked skinOn（ASCII，无 BOM）
-// ------------------------------------------------------------
-void GameController::loadShop() {
-    std::ifstream in(SHOP_PATH);
-    int p = 0, u = 0, s = 0;
-    if (in >> p >> u >> s) {
-        shopPoints_   = (p < 0) ? 0 : (p > SHOP_COST ? SHOP_COST : p);
-        shopUnlocked_ = (u != 0);
-        shopSkinOn_   = (s != 0) && shopUnlocked_;   // 没解锁不允许装备
-    }
-    // 读不到 / 格式坏：保持构造函数里的默认值（0 / false / false）
-}
-
-void GameController::saveShop() {
-    std::ofstream out(SHOP_PATH, std::ios::trunc);
-    if (out) {
-        out << shopPoints_ << ' ' << (shopUnlocked_ ? 1 : 0) << ' '
-            << (shopSkinOn_ ? 1 : 0) << '\n';
-    }
-}
-
-void GameController::doRedeem() {
-    if (shopUnlocked_ || shopPoints_ < SHOP_COST) return;  // 条件不足，静默忽略
-    shopPoints_   -= SHOP_COST;      // 消耗 3 分
-    shopUnlocked_  = true;
-    shopSkinOn_    = true;           // 兑换完立刻穿上，不用再点一次
-    saveShop();
-    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // 当帧即生效
-}
-
 void GameController::toggleSkin() {
-    if (!shopUnlocked_) return;
-    shopSkinOn_ = !shopSkinOn_;
-    saveShop();
-    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // 当帧即生效
-}
-
-// ------------------------------------------------------------
-// v6 主菜单：标题页（换肤 / START / QUIT）与模式选择页
-// 模式选择只是给 aimode_ 赋值再开新局，规则零新增；
-// 皮肤与商店共用同一份状态，菜单换肤会立刻写回 shop.txt。
-// ------------------------------------------------------------
-void GameController::menuClick(int mouseX, int mouseY) {
-    if (screen_ == SCR_MENU) {
-        if (renderer::hitMenuStart(mouseX, mouseY)) { screen_ = SCR_MODE; return; }
-        if (renderer::hitMenuSkinNormal(mouseX, mouseY)) { setSkin(false); return; }
-        if (renderer::hitMenuSkinXmas(mouseX, mouseY))   { setSkin(true);  return; }
-        // QUIT 由 run() 直接处理（需要置退出标记）
-    } else if (screen_ == SCR_MODE) {
-        if (renderer::hitMenuPvp(mouseX, mouseY))  { startGame(false); return; }
-        if (renderer::hitMenuPve(mouseX, mouseY))  { startGame(true);  return; }
-        if (renderer::hitMenuBack(mouseX, mouseY)) { screen_ = SCR_MENU; return; }
-    }
-}
-
-void GameController::startGame(bool ai) {
-    aimode_ = ai;                  // 双人 = 人人，VS COMPUTER = 蓝方电脑
-    restartRound();                // 清选中/快照栈/棋谱/步数，重置 Model，回 PLAYING
-    screen_ = SCR_GAME;
-}
-
-void GameController::setSkin(bool xmas) {
-    if (xmas && !shopUnlocked_) return;   // 没兑换不能穿，按钮也画成 LOCKED
-    shopSkinOn_ = xmas;
-    saveShop();
-    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);
-}
-
-void GameController::backToMenu() {
-    // 不 restart：保留当前局，玩家从菜单重新 START 才会开新局；
-    // 但返回菜单后本局不再推进（AI/快捷键在菜单页全部暂停）。
-    hasselection_ = false;
-    targets_.clear(); caps_.clear();
-    screen_ = SCR_MENU;
+    xmas_ = !xmas_;
 }

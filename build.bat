@@ -9,7 +9,7 @@ call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\v
 
 cl /nologo /std:c++17 /EHsc /utf-8 /MDd /DRENDERER_USE_RAYLIB ^
    /I "C:\Users\Kylie\Desktop\C++\raylib-test\build\external\raylib-master\src" ^
-   main.cpp GameController.cpp Renderer.cpp piece.cpp board.cpp game.cpp saveload.cpp ^
+   main.cpp GameController.cpp moveprovider.cpp Renderer.cpp piece.cpp board.cpp game.cpp saveload.cpp ^
    /Fe:jungle.exe ^
    /link /LIBPATH:"C:\Users\Kylie\Desktop\C++\raylib-test\bin\Debug" ^
    raylib.lib winmm.lib opengl32.lib gdi32.lib user32.lib shell32.lib
