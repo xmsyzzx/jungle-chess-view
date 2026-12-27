@@ -38,6 +38,12 @@
 //  v15  SAVE / LOAD / UNDO / AI buttons restored alongside RESTART (five
 //       English buttons in one aligned row group). hit*Button() are real hit
 //       tests now; UNDO dims when no snapshot, AI lights up in AI mode.
+//  v17  Front-end main menu, drawn entirely by the View (presentation only):
+//       big JUNGLE CHESS title card with pixel animal portraits, START GAME,
+//       a SKIN picker (NORMAL / CHRISTMAS, locked until redeemed) and QUIT.
+//       START opens a mode picker: TWO PLAYERS (hot-seat) or VS COMPUTER.
+//       The Controller owns the menu page, mode and skin; the View only draws
+//       and reports which menu button was hit. ESC in-game returns to the menu.
 // ============================================================
 #ifndef RENDERER_H
 #define RENDERER_H
@@ -118,6 +124,23 @@ public:
     void drawSelection(const Cell& cell); // Compatibility overload from the PDF
     void drawUI(const Game& game, int stepCount = -1);
     void render(const Game& game, int stepCount = -1);  // Main entry point
+
+    // ---- v17 Main menu (presentation only; Controller owns the flow) ----
+    // MenuPage mirrors the Controller's screen enum: 0 = title, 1 = mode picker.
+    // renderMenu() takes over BeginDrawing/EndDrawing, so the Controller calls
+    // it INSTEAD of render() while a menu page is active (no Model is touched).
+    enum MenuPage { MENU_TITLE = 0, MENU_MODE = 1 };
+    void renderMenu(int page);
+    // Hit tests for every menu button (static rectangles, English labels).
+    // Title: START GAME / SKIN NORMAL / SKIN CHRISTMAS / QUIT
+    // Mode picker: TWO PLAYERS / VS COMPUTER / BACK
+    static bool hitMenuStart(int px, int py);
+    static bool hitMenuSkinNormal(int px, int py);
+    static bool hitMenuSkinXmas(int px, int py);
+    static bool hitMenuQuit(int px, int py);
+    static bool hitMenuPvp(int px, int py);
+    static bool hitMenuPve(int px, int py);
+    static bool hitMenuBack(int px, int py);
 
     // ---- Read-only tools for the Controller (pure math, no side effects) ----
     static bool pixelToCell(int px, int py, int& x, int& y);
@@ -211,6 +234,8 @@ private:
     void drawFallbackTerrain(int px, int py, int kind);       // Missing texture fallback
     void drawStatusButtons();                                // Status-panel buttons
     void drawShopBar();                                      // Bottom Christmas shop strip
+    void drawMenuPage(int page);                             // v17 title / mode picker
+    void drawMenuPortrait(int cx, int cy, ::rank r, side s, int size);
 
     // ---- Pure presentation animation (private cache, never touches Model) ----
     struct PieceSnap { int x, y; ::rank r; side s; };

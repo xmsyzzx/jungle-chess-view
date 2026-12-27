@@ -102,6 +102,16 @@ bool inButton(const StatusButton& b, int px, int py) {
 const int SHOP_COST = 3;      // games / points needed to redeem the skin
 const StatusButton SHOP_REDEEM = { 700, 740, 130, 44, "REDEEM" };
 const StatusButton SHOP_SKIN   = { 846, 740,  94, 44, "SKIN"   };
+
+// v17: main-menu layout (1000x900 window). Everything is centred on x=500.
+// Title card 400..600 wide, big type, soft shadows, same palette as the board.
+const StatusButton MENU_START = { 330, 386, 340, 62, "START GAME"     };
+const StatusButton MENU_SKIN_N = { 330, 560, 162, 52, "NORMAL"        };
+const StatusButton MENU_SKIN_X = { 508, 560, 162, 52, "CHRISTMAS"     };
+const StatusButton MENU_QUIT  = { 330, 676, 340, 46, "QUIT"           };
+const StatusButton MENU_PVP   = { 300, 372, 400, 84, "TWO PLAYERS"    };
+const StatusButton MENU_PVE   = { 300, 484, 400, 84, "VS COMPUTER"    };
+const StatusButton MENU_BACK  = { 380, 646, 240, 46, "BACK"           };
 const int TEX_SIZE    = 512;   // Terrain texture size
 const int PIECE_TEX   = 384;   // Portrait texture size (96 grids x 4px)
 const int CONFETTI_N  = 36;          // Ribbons / paper bits (see make_confetti.py)
@@ -393,6 +403,16 @@ bool renderer::hitUndoButton(int px, int py)    { return inButton(STATUS_BTNS[SB
 bool renderer::hitAiButton(int px, int py)      { return inButton(STATUS_BTNS[SB_AI], px, py); }
 bool renderer::hitRedeemButton(int px, int py)  { return inButton(SHOP_REDEEM, px, py); }
 bool renderer::hitSkinButton(int px, int py)    { return inButton(SHOP_SKIN, px, py); }
+
+// v17: menu hit tests (pure geometry, no side effects). The Controller decides
+// what each button does; the View only reports which rectangle was clicked.
+bool renderer::hitMenuStart(int px, int py)     { return inButton(MENU_START, px, py); }
+bool renderer::hitMenuSkinNormal(int px, int py){ return inButton(MENU_SKIN_N, px, py); }
+bool renderer::hitMenuSkinXmas(int px, int py)  { return inButton(MENU_SKIN_X, px, py); }
+bool renderer::hitMenuQuit(int px, int py)      { return inButton(MENU_QUIT, px, py); }
+bool renderer::hitMenuPvp(int px, int py)       { return inButton(MENU_PVP, px, py); }
+bool renderer::hitMenuPve(int px, int py)       { return inButton(MENU_PVE, px, py); }
+bool renderer::hitMenuBack(int px, int py)      { return inButton(MENU_BACK, px, py); }
 
 void renderer::setSelection(int x, int y,
                             const std::vector<std::pair<int, int> >& legalTargets) {
@@ -1405,5 +1425,187 @@ void renderer::render(const Game& game, int stepCount) {
 void renderer::ensureConsoleGrid() {
     if (consoleGrid_.size() != static_cast<std::size_t>(ROWS))
         consoleGrid_.assign(ROWS, std::vector<std::string>(COLS, pad7(".")));
+}
+#endif
+
+// ============================================================
+//  v17 Main menu - title card / skin picker / mode picker
+//  Presentation only: the View reads its own display copies (shopSkinOn_,
+//  shopUnlocked_, shopPoints_, aiMode_) and never touches the Model.
+// ============================================================
+void renderer::renderMenu(int page) {
+    if (!inited_) return;
+#ifdef RENDERER_USE_RAYLIB
+    BeginDrawing();
+    ClearBackground(C_BG);
+    // Same pale-oak backdrop as the board screen, so the menu feels like the
+    // same product rather than a separate launcher.
+    if (woodOK_) {
+        for (int ty = 0; ty < WINDOW_H; ty += TEX_SIZE)
+            for (int tx = 0; tx < WINDOW_W; tx += TEX_SIZE) {
+                Rectangle src = { 0, 0, (float)TEX_SIZE, (float)TEX_SIZE };
+                Rectangle dst = { (float)tx, (float)ty, (float)TEX_SIZE, (float)TEX_SIZE };
+                DrawTexturePro(texWood_, src, dst, Vector2{0,0}, 0, C_WHITE);
+            }
+    }
+    DrawRectangle(0, 0, WINDOW_W, WINDOW_H, Fade(Color{250,248,244,255}, 0.46f));
+    drawMenuPage(page);
+    EndDrawing();
+#else
+    // Console backend: one readable frame, no interactivity (GUI-only feature).
+    std::cout << "==== JUNGLE CHESS ====\n";
+    if (page == MENU_TITLE) {
+        std::cout << "  START GAME\n  SKIN: "
+                  << (shopSkinOn_ ? "CHRISTMAS" : "NORMAL")
+                  << (shopUnlocked_ ? " (unlocked)" : " (locked)")
+                  << "\n  QUIT\n";
+    } else {
+        std::cout << "  TWO PLAYERS  /  VS COMPUTER\n  BACK\n";
+    }
+    ++consoleFrames_;
+#endif
+}
+
+#ifdef RENDERER_USE_RAYLIB
+// A single menu portrait: white-rimmed rounded badge + centred animal texture,
+// optionally wearing the Santa hat. Reuses the already-loaded piece textures.
+void renderer::drawMenuPortrait(int cx, int cy, ::rank r, side s, int size) {
+    const float half = size * 0.5f;
+    const Color body = (s == RED) ? C_RED : C_BLUE;
+    const Color edge = (s == RED) ? C_RED_EDGE : C_BLUE_EDGE;
+    Rectangle shadow = { cx - half + 3, cy - half + 6, (float)size, (float)size };
+    DrawRectangleRounded(shadow, 0.26f, 10, Fade(C_SHADOW, 0.30f));
+    Rectangle frame = { cx - half - 3, cy - half - 3,
+                        (float)size + 6, (float)size + 6 };
+    DrawRectangleRounded(frame, 0.26f, 10, C_WHITE);
+    Rectangle badge = { cx - half, cy - half, (float)size, (float)size };
+    DrawRectangleRounded(badge, 0.26f, 10, body);
+    DrawRectangleRoundedLines(badge, 0.26f, 10, edge);
+    const int idx = static_cast<int>(r);
+    if (idx >= 0 && idx < 8 && pieceOK_[idx]) {
+        const float pad = size * 0.10f;
+        Rectangle src = { 0, 0, (float)PIECE_TEX, (float)PIECE_TEX };
+        Rectangle dst = { cx - half + pad, cy - half + pad,
+                          (float)size - pad * 2.0f, (float)size - pad * 2.0f };
+        DrawTexturePro(texPiece_[idx], src, dst, Vector2{0,0}, 0, C_WHITE);
+        if (shopSkinOn_ && hatOK_) {
+            const float hw = size * 0.86f;
+            Rectangle hsrc = { 0, 0, (float)texHat_.width, (float)texHat_.height };
+            Rectangle hdst = { cx - hw * 0.5f, cy - half - size * 0.20f,
+                               hw, hw * (float)texHat_.height / (float)texHat_.width };
+            DrawTexturePro(texHat_, hsrc, hdst, Vector2{0,0}, 0, C_WHITE);
+        }
+    } else {
+        DrawText(labelOf(r).c_str(), cx - size / 6, cy - size / 5,
+                 size / 2, C_WHITE);
+    }
+}
+
+// Small helper: one rounded menu button with shadow, hover lift and label.
+static void menuButton(const StatusButton& b, int mx, int my, Color fill,
+                       Color text, bool disabled, const char* sub) {
+    const bool hover = !disabled && inButton(b, mx, my);
+    const int lift = hover ? 2 : 0;
+    Rectangle shadow = { (float)(b.x + 2), (float)(b.y + 5),
+                         (float)b.w, (float)b.h };
+    DrawRectangleRounded(shadow, 0.24f, 10, Fade(C_SHADOW, 0.28f));
+    Rectangle r = { (float)b.x, (float)(b.y - lift), (float)b.w, (float)b.h };
+    DrawRectangleRounded(r, 0.24f, 10, Fade(fill, disabled ? 0.30f : (hover ? 0.95f : 0.80f)));
+    DrawRectangleRoundedLines(r, 0.24f, 10,
+                              Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.98f : 0.75f)));
+    const int fs = (sub != 0) ? 26 : (b.h >= 60 ? 26 : 20);
+    const int tw = MeasureText(b.label, fs);
+    DrawText(b.label, b.x + (b.w - tw) / 2,
+             b.y - lift + (sub != 0 ? 16 : (b.h - fs) / 2), fs,
+             disabled ? Fade(text, 0.45f) : text);
+    if (sub != 0) {
+        const int sw = MeasureText(sub, 15);
+        DrawText(sub, b.x + (b.w - sw) / 2, b.y - lift + b.h - 30, 15,
+                 disabled ? Fade(text, 0.40f) : Fade(text, 0.80f));
+    }
+}
+
+void renderer::drawMenuPage(int page) {
+    const Color cLab = {162,151,138,255};
+    const int mx = mouseX_, my = mouseY_;
+
+    // ---- Big title card ----
+    Rectangle cardSh = { 263, 103, 480, 214 };
+    DrawRectangleRounded(cardSh, 0.07f, 12, Fade(C_SHADOW, 0.30f));
+    Rectangle cardOut = { 258, 96, 490, 214 };
+    DrawRectangleRounded(cardOut, 0.07f, 12, C_FRAME);
+    Rectangle card = { 262, 100, 482, 206 };
+    DrawRectangleRounded(card, 0.07f, 12, C_CARD);
+
+    const char* title = "JUNGLE CHESS";
+    const int tfs = 52;
+    const int tw = MeasureText(title, tfs);
+    DrawText(title, 500 - tw / 2, 132, tfs, C_TEXT);
+    const char* sub = "THE ANIMAL BOARD GAME";
+    DrawText(sub, 500 - MeasureText(sub, 18) / 2, 200, 18, cLab);
+    DrawRectangle(330, 238, 340, 2, C_LINE);
+
+    // Animal portraits flanking the card (wearing hats when the skin is on)
+    drawMenuPortrait(150, 190, LION,    RED,  108);
+    drawMenuPortrait(850, 190, ELEPHANT, BLUE, 108);
+
+    if (page == MENU_TITLE) {
+        // Little centre ornament: two tiny paws facing each other
+        drawMenuPortrait(438, 268, CAT,  RED,  46);
+        drawMenuPortrait(562, 268, WOLF, BLUE, 46);
+        const char* ver = "MVC EDITION";
+        DrawText(ver, 500 - MeasureText(ver, 15) / 2, 258, 15, cLab);
+
+        // ---- START ----
+        menuButton(MENU_START, mx, my, C_GOLD, C_TEXT, false, 0);
+        const char* hint = "CHOOSE YOUR MODE";
+        DrawText(hint, 500 - MeasureText(hint, 14) / 2, 462, 14, cLab);
+
+        // ---- Skin picker ----
+        DrawText("SKIN", 330, 528, 16, cLab);
+        const std::string pts = "POINTS " + std::to_string(shopPoints_) + " / 3";
+        DrawText(pts.c_str(), 600, 528, 14, cLab);
+        menuButton(MENU_SKIN_N, mx, my, C_HEAD, C_TEXT, false,
+                   shopSkinOn_ ? 0 : "SELECTED");
+        // Christmas is selectable only after redemption; locked shows a hint.
+        menuButton(MENU_SKIN_X, mx, my, C_BLUE, C_TEXT, !shopUnlocked_,
+                   shopUnlocked_ ? (shopSkinOn_ ? "SELECTED" : 0) : "LOCKED");
+        if (!shopUnlocked_) {
+            const char* lock = "FINISH 3 GAMES TO UNLOCK (REDEEM IN THE SHOP BAR)";
+            DrawText(lock, 500 - MeasureText(lock, 13) / 2, 624, 13, cLab);
+        }
+
+        // ---- QUIT + footer ----
+        menuButton(MENU_QUIT, mx, my, C_CARD, C_MUTED, false, 0);
+        const char* foot = "R RESTART   S SAVE   L LOAD   U UNDO   N AI   E REDEEM   K SKIN   ESC MENU";
+        DrawText(foot, 500 - MeasureText(foot, 13) / 2, 806, 13, cLab);
+        const char* foot2 = "TWO PLAYERS (HOT-SEAT)  /  VS COMPUTER (GREEDY AI)";
+        DrawText(foot2, 500 - MeasureText(foot2, 15) / 2, 836, 15, cLab);
+    } else {
+        // ---- Mode picker ----
+        const char* head = "SELECT MODE";
+        DrawText(head, 500 - MeasureText(head, 22) / 2, 330, 22, C_TEXT);
+        menuButton(MENU_PVP, mx, my, C_RED, C_TEXT, false,
+                   "TWO PLAYERS ON ONE KEYBOARD - RED MOVES FIRST");
+        menuButton(MENU_PVE, mx, my, C_BLUE, C_TEXT, false,
+                   "YOU ARE RED, THE COMPUTER PLAYS BLUE");
+        const char* note = shopUnlocked_
+            ? (shopSkinOn_ ? "SKIN: CHRISTMAS (SNOW / ICE / SANTA HATS)" : "SKIN: NORMAL")
+            : "SKIN: NORMAL  -  CHRISTMAS LOCKED";
+        DrawText(note, 500 - MeasureText(note, 16) / 2, 600, 16, cLab);
+        menuButton(MENU_BACK, mx, my, C_CARD, C_MUTED, false, 0);
+        drawMenuPortrait(150, 430, TIGER, RED,  96);
+        drawMenuPortrait(850, 430, DOG,   BLUE, 96);
+    }
+
+    // A few faint snow dots over the whole menu when the Christmas skin is on
+    if (shopSkinOn_) {
+        for (int i = 0; i < 26; ++i) {
+            const int sx = (i * 173 + 40) % WINDOW_W;
+            const int sy = (i * 97 + 30) % WINDOW_H;
+            DrawCircle(sx, sy, 2.0f + (i % 3) * 0.5f,
+                       Fade(C_WHITE, 0.85f));
+        }
+    }
 }
 #endif

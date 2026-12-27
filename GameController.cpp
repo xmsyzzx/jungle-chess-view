@@ -36,7 +36,7 @@ namespace {
 }
 
 GameController::GameController(game& g, renderer& r)
-    : phase_(PHASE_PLAYING), game_(g), renderer_(r),
+    : phase_(PHASE_PLAYING), screen_(SCR_MENU), game_(g), renderer_(r),
       selx_(-1), sely_(-1), hasselection_(false),
       aimode_(false), aicooldown_(AI_DELAY_FRAMES), step_(0),
       shopPoints_(0), shopUnlocked_(false), shopSkinOn_(false),
@@ -52,7 +52,26 @@ GameController::GameController(game& g, renderer& r)
 // ------------------------------------------------------------
 void GameController::run() {
     renderer_.init();
-    while (!renderer_.shouldClose()) {
+    bool quit = false;                 // 菜单 QUIT 按钮置位，正常走 shutdown
+    while (!quit && !renderer_.shouldClose()) {
+        // v6：菜单页只处理菜单输入，棋盘/快捷键/AI 全部暂停
+        if (screen_ != SCR_GAME) {
+            renderer_.setMousePos(GetMouseX(), GetMouseY());
+            renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);
+            if (IsKeyPressed(KEY_ESCAPE)) screen_ = SCR_MENU;
+            if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+                const int mx = GetMouseX(), my = GetMouseY();
+                if (screen_ == SCR_MENU && renderer::hitMenuQuit(mx, my)) {
+                    quit = true;
+                    continue;
+                }
+                menuClick(mx, my);
+            }
+            renderer_.renderMenu(screen_ == SCR_MENU ? renderer::MENU_TITLE
+                                                     : renderer::MENU_MODE);
+            continue;
+        }
+
         // 快捷键 R/S/L/U/N —— 调和按钮完全相同的动作函数
         if (IsKeyPressed(KEY_R)) restartRound();
         if (IsKeyPressed(KEY_S)) doSave();
@@ -61,6 +80,7 @@ void GameController::run() {
         if (IsKeyPressed(KEY_N)) toggleAi();
         if (IsKeyPressed(KEY_E)) doRedeem();   // v5 兑换（= REDEEM 按钮）
         if (IsKeyPressed(KEY_K)) toggleSkin(); // v5 换肤（= SKIN 按钮）
+        if (IsKeyPressed(KEY_ESCAPE)) backToMenu();  // v6 回主菜单
 
         // 鼠标：像素坐标交给路由入口
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
@@ -424,4 +444,43 @@ void GameController::toggleSkin() {
     shopSkinOn_ = !shopSkinOn_;
     saveShop();
     renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);  // 当帧即生效
+}
+
+// ------------------------------------------------------------
+// v6 主菜单：标题页（换肤 / START / QUIT）与模式选择页
+// 模式选择只是给 aimode_ 赋值再开新局，规则零新增；
+// 皮肤与商店共用同一份状态，菜单换肤会立刻写回 shop.txt。
+// ------------------------------------------------------------
+void GameController::menuClick(int mouseX, int mouseY) {
+    if (screen_ == SCR_MENU) {
+        if (renderer::hitMenuStart(mouseX, mouseY)) { screen_ = SCR_MODE; return; }
+        if (renderer::hitMenuSkinNormal(mouseX, mouseY)) { setSkin(false); return; }
+        if (renderer::hitMenuSkinXmas(mouseX, mouseY))   { setSkin(true);  return; }
+        // QUIT 由 run() 直接处理（需要置退出标记）
+    } else if (screen_ == SCR_MODE) {
+        if (renderer::hitMenuPvp(mouseX, mouseY))  { startGame(false); return; }
+        if (renderer::hitMenuPve(mouseX, mouseY))  { startGame(true);  return; }
+        if (renderer::hitMenuBack(mouseX, mouseY)) { screen_ = SCR_MENU; return; }
+    }
+}
+
+void GameController::startGame(bool ai) {
+    aimode_ = ai;                  // 双人 = 人人，VS COMPUTER = 蓝方电脑
+    restartRound();                // 清选中/快照栈/棋谱/步数，重置 Model，回 PLAYING
+    screen_ = SCR_GAME;
+}
+
+void GameController::setSkin(bool xmas) {
+    if (xmas && !shopUnlocked_) return;   // 没兑换不能穿，按钮也画成 LOCKED
+    shopSkinOn_ = xmas;
+    saveShop();
+    renderer_.setshopinfo(shopPoints_, shopUnlocked_, shopSkinOn_);
+}
+
+void GameController::backToMenu() {
+    // 不 restart：保留当前局，玩家从菜单重新 START 才会开新局；
+    // 但返回菜单后本局不再推进（AI/快捷键在菜单页全部暂停）。
+    hasselection_ = false;
+    targets_.clear(); caps_.clear();
+    screen_ = SCR_MENU;
 }

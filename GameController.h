@@ -21,6 +21,11 @@
 //   - 积分制商店：每完成一局 +1 分，满 3 分兑换圣诞皮肤；积分/解锁/装备
 //     存 shop.txt，重开对局不清分。View 只画商店条 + 判 REDEEM/SKIN 命中，
 //     计分、解锁、兑换、持久化全在 Controller；A 的 Model 无需为商店改代码
+//
+// v6 主菜单流程（B 的 v17 View 提供 renderMenu / hitMenu*）：
+//   启动进标题页 → START GAME 进模式选择 → 双人 / 人机 → 开新局进入对局；
+//   标题页可直接换肤（圣诞皮需已兑换）；对局中 ESC 返回标题页；
+//   模式选择复用 aimode_，开新局复用 restartRound()，不新增任何规则。
 // ============================================================
 
 #include <string>
@@ -51,6 +56,11 @@ private:
     // PHASE_OVER   ：棋局结束，棋盘冻结，只接受按钮/快捷键
     enum ctrlphase { PHASE_PLAYING, PHASE_OVER };
     ctrlphase phase_;
+
+    // ---- v6 界面阶段：标题菜单 / 模式选择 / 对局中 ----
+    // 菜单页由 B 的 renderMenu() 画，对局由 render() 画，二者互斥。
+    enum screen { SCR_MENU, SCR_MODE, SCR_GAME };
+    screen screen_;
 
     game&     game_;          // Model：只调公开接口，绝不直接改棋盘数据
     renderer& renderer_;      // View：只调 push 系列和 render 让它刷新
@@ -119,6 +129,12 @@ private:
     void saveShop();          // 状态一变就写回 shop.txt
     void doRedeem();          // 满 3 分兑换：扣 3 分、解锁并自动装备
     void toggleSkin();        // 已解锁时切换普通/圣诞外观
+
+    // ---- v6 主菜单动作 ----
+    void menuClick(int mouseX, int mouseY); // 标题页 / 模式选择页的点击路由
+    void startGame(bool ai);  // 选定模式后开新局：aimode_ = ai + restartRound()
+    void setSkin(bool xmas);  // 菜单换肤：未解锁的圣诞皮点不动
+    void backToMenu();        // 对局中 ESC：冻结当前局，回标题页
 
     static constexpr int AI_DELAY_FRAMES = 45;  // AI 思考延迟（约 0.75 秒 @60帧）
     static constexpr int SHOP_COST       = 3;   // 与 Renderer.cpp 的 SHOP_COST 一致
