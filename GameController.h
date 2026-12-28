@@ -2,20 +2,27 @@
 #define GAME_CONTROLLER_H
 
 // ============================================================
-// GameController —— 成员 C（Controller：交互 + 调度）· v6
+// GameController —— 成员 C（Controller：交互 + 调度）· v7
 // 职责：做"桥梁"。接收输入 → 调 Model 改数据 → 让 View 刷新。
 // 铁律：数据流单向，Controller 是 Model 和 View 之间唯一的连接点。
 //
-// v6：全面对接 A 的技能系统与 B 的菜单/商店/按钮（Renderer v17/v18）。
-// Controller 拥有的三块新状态（View 只展示、Model 不知道）：
-//   1. 菜单流 —— app 三态 SCREEN：MENU(标题页/模式页) / PLAYING / OVER。
-//      菜单页与模式归属 Controller；菜单期间调 renderMenu() 替代 render()。
-//   2. 技能释放 —— 1/2 键选技能进入瞄准，点己方活兽施放；
-//      合法性/次数/重复挂 buff 全部由 Model 的 useskill 校验。
-//   3. 圣诞商店 —— 积分（赢+3 / 输+1）、解锁（REDEEM 扣 6 分）、
-//      装备（SKIN/菜单皮肤选择），每帧 setshopinfo 推送展示。
-// 既有机制沿用 v5：策略模式出招者 / 统一走子管道 / 悔棋快照栈 /
-// 键位指令表 / 四相主循环（详见下方与 moveprovider.h）。
+// v7：全面对接 B 的 Renderer v20（菜单 v17/v18 + 规则页 + 暂停页 + 技能 UI）
+//     与 A 的技能系统（skill.h / useskill）。
+//
+// 【Controller 拥有的三块状态，View 只展示、Model 不感知】
+//   1. 屏幕流转（四页菜单 + 对局 + 暂停）
+//        MENU_TITLE → MENU_RULE(CLASSIC/SKILLS) → MENU_MODE(PVP/PVE) → 对局
+//        对局中按 ESC 或点 MENU → MENU_PAUSE（继续 / 回主菜单 / 音量 / 静音）
+//   2. 规则与技能：skillmode_（经典/技能）决定技能是否可用；
+//        skillarmed_（瞄准中）每帧推给 View（setskillarmed：-1/1/2）
+//   3. 商店与皮肤：积分 / 解锁 / 装备，每帧 setshopinfo 推送
+//
+// 【沿用 v5/v6 的机制】
+//   · 策略模式出招者（moveprovider.h）：人类 / 电脑可互换
+//   · 统一走子管道 doTryMove：快照 → trymove → 入栈 → 记谱 → 判胜换边
+//   · 悔棋快照栈（复用 A 的存档接口，含技能状态）
+//   · 键位指令表（数据驱动）
+//   · 四相主循环：inputPhase → movePhase → uiPhase → viewPhase
 // ============================================================
 
 #include <string>
@@ -36,7 +43,7 @@ public:
     GameController(const GameController&) = delete;
     GameController& operator=(const GameController&) = delete;
 
-    // 鼠标像素坐标的路由入口（菜单 / 面板按钮 / 商店 / 棋盘 按屏幕分流）
+    // 鼠标像素坐标的路由入口（菜单 / 对局按钮 / 暂停页 / 商店 / 棋盘）
     void handleClick(int mouseX, int mouseY);
 
     // 主循环四相：收输入 → 出招 → 推界面 → 渲染
@@ -45,17 +52,17 @@ public:
 private:
     // ---- 主循环的四个相 ----
     void inputPhase();    // ESC / 键位表 / 鼠标
-    void movePhase();     // 仅对局中：出招者 → 统一管道
-    void uiPhase();       // 推送商店/皮肤/选中/面板行
+    void movePhase();     // 仅对局中：出招者 → 统一管道（暂停时完全冻结）
+    void uiPhase();       // 推送商店/技能/选中/面板行
     void viewPhase();     // 菜单页 renderMenu(page)，对局页 render(game_, step_)
 
     // ---- 应用级状态机（Controller 拥有屏幕流转）----
-    // PHASE_MENU   ：主菜单（menu_page_ 0=标题 1=选模式），不碰 Model
+    // PHASE_MENU   ：菜单（menu_page_ 取 renderer::MenuPage）
     // PHASE_PLAYING：对局中
-    // PHASE_OVER   ：棋局结束，棋盘冻结，按钮/快捷键仍可用
-    enum ctrlphase { PHASE_MENU, PHASE_PLAYING, PHASE_OVER };
+    // PHASE_PAUSED ：暂停（棋盘冻结，AI 不走子，只处理暂停页按钮）
+    enum ctrlphase { PHASE_MENU, PHASE_PLAYING, PHASE_PAUSED };
     ctrlphase phase_;
-    int  menu_page_;      // 菜单页（0=标题 1=选模式，值即 renderer::MenuPage）
+    int  menu_page_;      // 菜单页：0 标题 / 1 规则 / 2 模式 / 3 暂停
 
     game&     game_;      // Model：只调公开接口，绝不直接改棋盘数据
     renderer& renderer_;  // View：只调 push 系列和 render/renderMenu 让它刷新
@@ -63,15 +70,16 @@ private:
     // ---- 出招者（策略模式：人类与电脑可互换）----
     humanpicker human_;
     aigreedy    bot_;
-    bool aimode_;         // 人机/人人（选模式时定，面板 AI 按钮可切）
+    bool aimode_;         // 人机/人人
 
-    // ---- 技能释放（Controller 只管输入，校验全在 Model）----
-    int skillarmed_;      // 已瞄准的技能（SKILL_SHIELD/SKILL_POWER，-1=无）
+    // ---- 规则与技能（Controller 自己管规则开关，Model 无此接口）----
+    bool skillmode_;      // false=经典（无技能）/ true=技能模式（含风向）
+    int  skillarmed_;     // 瞄准中的技能：A 的 skillid(0/1)，-1=无
 
-    // ---- 圣诞商店（积分规则归 Controller，View 只展示）----
-    int  points_;         // 累计积分：赢一局 +3，输一局 +1
-    bool unlocked_;       // 皮肤是否已兑换（REDEEM 扣 SHOP_COST 分）
-    bool equipped_;       // 当前是否装备圣诞皮肤（驱动 setChristmasSkin）
+    // ---- 商店与皮肤 ----
+    int  points_;         // 累计积分：赢 +3 / 输 +1
+    bool unlocked_;       // 皮肤是否已兑换
+    bool equipped_;       // 是否装备圣诞皮肤
     bool quit_;           // 菜单 QUIT → 退出主循环
 
     // 选中态（铁律 2：不塞进 Model）
@@ -87,9 +95,11 @@ private:
     int stuckframes_;                              // 电脑困死看门狗计数
 
     // ---- 屏幕与对局流转 ----
-    void handleMenuClick(int mouseX, int mouseY);  // 菜单页按钮路由
-    void startRound(bool ai);                      // 从菜单进对局（定人机模式）
-    void backToMenu();                             // ESC / 对局返回菜单
+    void handleMenuClick(int mouseX, int mouseY);  // 菜单页按钮路由（含暂停页）
+    void startRound(bool ai);                      // 从模式页进对局
+    void backToMenu();                             // 回主菜单（标题页）
+    void openPause();                              // ESC / MENU 按钮 → 暂停页
+    void resumeGame();                             // 继续游戏
     void redeem();                                 // 兑换皮肤（扣积分）
 
     // 人类核心交互（技能瞄准优先，其次选子/换选/走子/取消）
@@ -111,8 +121,8 @@ private:
     void toggleAi();          // 人机/人人切换（AI / N）
     void toggleSkin();        // 装备/卸下皮肤（SKIN / X，需已解锁）
     void equipSkin(bool on);  // 皮肤 equip 公共实现（菜单选择器 / 商店 / X 键）
-    void armShield();         // 瞄准技能 1：金钟罩（免被吃 2 回合）
-    void armPower();          // 瞄准技能 2：神兵附体（战力 +2，2 回合）
+    void armShield();         // 瞄准技能 1：金钟罩
+    void armPower();          // 瞄准技能 2：神兵附体
     void armSkill(int id);    // 上面的公共实现：再按取消，与选子互斥
 };
 

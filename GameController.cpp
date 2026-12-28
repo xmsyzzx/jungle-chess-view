@@ -1,10 +1,11 @@
 // ============================================================
-// GameController.cpp —— 控制器实现（成员 C）· v6
+// GameController.cpp —— 控制器实现（成员 C）· v7
 // 数据流（唯一正确方向）：
 //   菜单：鼠标 → handleMenuClick → startRound(定人机模式)
 //   对局：出招者(人类/电脑) → movePhase → doTryMove → game_.trymove(改数据)
 //         → game_.checkwin / switchturn → renderer_.render(game_)（刷新）
 //   技能：1/2 键瞄准 → 点己方兽 → game_.useskill（校验全在 Model）
+//   暂停：冻结棋盘与 AI → renderMenu(MENU_PAUSE) → 继续/回主菜单/音量
 // ============================================================
 #include "GameController.h"
 
@@ -42,9 +43,10 @@ namespace {
 }
 
 GameController::GameController(game& g, renderer& r)
-    : phase_(PHASE_MENU), menu_page_(0), game_(g), renderer_(r),
+    : phase_(PHASE_MENU), menu_page_(renderer::MENU_TITLE),
+      game_(g), renderer_(r),
       human_(), bot_(g), aimode_(false),
-      skillarmed_(-1),
+      skillmode_(false), skillarmed_(-1),
       points_(0), unlocked_(false), equipped_(false), quit_(false),
       selx_(-1), sely_(-1), hasselection_(false),
       step_(0), stuckframes_(0) {
@@ -63,7 +65,7 @@ void GameController::run() {
 
     while (!renderer_.shouldClose() && !quit_) {
         inputPhase();    // 1. 收输入
-        movePhase();     // 2. 出招 → 统一走子管道（仅对局中）
+        movePhase();     // 2. 出招 → 统一走子管道（暂停/菜单时完全冻结）
         uiPhase();       // 3. 推送界面状态
         viewPhase();     // 4. 渲染（菜单页 / 对局页）
     }
@@ -71,12 +73,16 @@ void GameController::run() {
 }
 
 // ------------------------------------------------------------
-// 相 1：收输入。ESC 回菜单；键位表只在对局画面生效；鼠标交路由。
+// 相 1：收输入。
+//   ESC：对局中 → 暂停页；暂停中 → 继续；菜单中 → 无操作
+//   键位表：只在对局页生效（暂停页音量按钮由鼠标点，键位不干扰）
+//   鼠标：交路由入口按屏幕分流
 // ------------------------------------------------------------
 void GameController::inputPhase() {
-    if (IsKeyPressed(KEY_ESCAPE) && phase_ != PHASE_MENU) {
-        backToMenu();
-        return;
+    if (IsKeyPressed(KEY_ESCAPE)) {
+        if (phase_ == PHASE_PLAYING)      openPause();
+        else if (phase_ == PHASE_PAUSED)   resumeGame();
+        return;   // 菜单页 ESC 不做处理（B 的菜单没有 ESC 约定）
     }
 
     // 数据驱动的键位表：{按键, 动作函数}——加快捷键 = 加一行
@@ -90,7 +96,7 @@ void GameController::inputPhase() {
         { KEY_ONE,   &GameController::armShield    },   // 技能 1：金钟罩
         { KEY_TWO,   &GameController::armPower     },   // 技能 2：神兵附体
     };
-    if (phase_ != PHASE_MENU) {
+    if (phase_ == PHASE_PLAYING) {
         for (const hotkey& h : HOTKEYS)
             if (IsKeyPressed(h.key)) (this->*h.fn)();
     }
@@ -103,6 +109,7 @@ void GameController::inputPhase() {
 // ------------------------------------------------------------
 // 相 2：出招。Controller 不关心对面是人还是电脑——
 // 按模式与当前回合选出招者，问它要一手棋，交给统一管道。
+// 暂停时直接返回：棋盘与 AI 全部冻结。
 // ------------------------------------------------------------
 void GameController::movePhase() {
     if (phase_ != PHASE_PLAYING) { human_.clear(); return; }
@@ -126,7 +133,7 @@ void GameController::movePhase() {
         if (game_.isover()) {
             hasselection_ = false;
             targets_.clear(); caps_.clear();
-            phase_ = PHASE_OVER;
+            phase_ = PHASE_PAUSED;   // 结束画面用暂停页承载（含 MAIN MENU）
         }
     }
 }
@@ -135,11 +142,18 @@ void GameController::movePhase() {
 // 相 3：推送界面状态。Controller 主动推、View 只读不回传。
 // ------------------------------------------------------------
 void GameController::uiPhase() {
-    renderer_.setMousePos(GetMouseX(), GetMouseY());     // 按钮悬停反馈
-    renderer_.setshopinfo(points_, unlocked_, equipped_); // 商店条（v16）
-    renderer_.setChristmasSkin(equipped_);                // 皮肤开关归 Controller
+    renderer_.setMousePos(GetMouseX(), GetMouseY());      // 按钮悬停/按下反馈
+    renderer_.setshopinfo(points_, unlocked_, equipped_);  // 商店条（v16）
+    renderer_.setChristmasSkin(equipped_);                 // 皮肤开关归 Controller
 
-    if (phase_ == PHASE_PLAYING || phase_ == PHASE_OVER) {
+    // 技能模式与瞄准状态（B 的 v19/v20 约定）：
+    //   setskillmode(true/false) —— 经典/技能规则，View 决定画不画技能 UI
+    //   setskillarmed(id) —— A 的 skillid 是 0/1，View 要的是可见热键号 1/2，
+    //                        -1 表示未瞄准（B 的注释明确要求 +1 转换）
+    renderer_.setskillmode(skillmode_);
+    renderer_.setskillarmed(skillarmed_ < 0 ? -1 : skillarmed_ + 1);
+
+    if (phase_ == PHASE_PLAYING || phase_ == PHASE_PAUSED) {
         renderer_.setctrlinfo(hasselection_, selx_, sely_,
                               aimode_, !undostack_.empty());
         if (hasselection_) {
@@ -154,7 +168,7 @@ void GameController::uiPhase() {
 // 相 4：渲染。菜单页调 renderMenu 替代 render（B 的 v17 约定）。
 // ------------------------------------------------------------
 void GameController::viewPhase() {
-    if (phase_ == PHASE_MENU) {
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) {
         renderer_.renderMenu(menu_page_);
     } else {
         renderer_.render(game_, step_);
@@ -162,15 +176,18 @@ void GameController::viewPhase() {
 }
 
 // ============================================================
-//  输入路由：菜单页 / 面板按钮 / 商店条 / 棋盘
+//  输入路由：菜单页 / 暂停页 / 对局按钮 / 商店 / 棋盘
 // ============================================================
 void GameController::handleClick(int mouseX, int mouseY) {
-    if (phase_ == PHASE_MENU) {
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) {
         handleMenuClick(mouseX, mouseY);
         return;
     }
 
-    // —— 对局画面：状态面板五按钮（v15，命中检测归 B，动作归我）——
+    // —— 对局画面对局 MENU 入口（v20）：进暂停页 ——
+    if (renderer::hitGameMenu(mouseX, mouseY)) { openPause(); return; }
+
+    // —— 状态面板五按钮（v15，命中检测归 B，动作归我）——
     if (renderer::hitSaveButton(mouseX, mouseY))    { doSave();       return; }
     if (renderer::hitLoadButton(mouseX, mouseY))    { doLoad();       return; }
     if (renderer::hitUndoButton(mouseX, mouseY))    { doUndo();       return; }
@@ -182,7 +199,7 @@ void GameController::handleClick(int mouseX, int mouseY) {
     if (renderer::hitSkinButton(mouseX, mouseY))    { toggleSkin();   return; }
 
     // —— 棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
-    if (phase_ == PHASE_OVER) return;
+    if (game_.isover()) return;
 
     int gx, gy;
     if (!renderer::pixelToCell(mouseX, mouseY, gx, gy)) return;  // 棋盘外忽略
@@ -191,18 +208,42 @@ void GameController::handleClick(int mouseX, int mouseY) {
 }
 
 // ------------------------------------------------------------
-// 菜单页按钮路由（Controller 拥有菜单页与模式，View 只画只报命中）
+// 菜单页 + 暂停页按钮路由（Controller 拥有页面与模式，View 只画只报命中）
 // ------------------------------------------------------------
 void GameController::handleMenuClick(int mouseX, int mouseY) {
     if (menu_page_ == renderer::MENU_TITLE) {
-        if (renderer::hitMenuStart(mouseX, mouseY))       { menu_page_ = renderer::MENU_MODE;  return; }
-        if (renderer::hitMenuSkinNormal(mouseX, mouseY))        { equipSkin(false); return; }
-        if (renderer::hitMenuSkinXmas(mouseX, mouseY))          { equipSkin(true);  return; }   // 未解锁则忽略
-        if (renderer::hitMenuQuit(mouseX, mouseY))              { quit_ = true;     return; }
-    } else { // MENU_MODE 选模式页
-        if (renderer::hitMenuPvp(mouseX, mouseY))               { startRound(false); return; }  // 双人热座
-        if (renderer::hitMenuPve(mouseX, mouseY))               { startRound(true);  return; }  // 人机对战
-        if (renderer::hitMenuBack(mouseX, mouseY))              { menu_page_ = renderer::MENU_TITLE; return; }
+        if (renderer::hitMenuStart(mouseX, mouseY))       { menu_page_ = renderer::MENU_RULE; return; }
+        if (renderer::hitMenuSkinNormal(mouseX, mouseY))  { equipSkin(false); return; }
+        if (renderer::hitMenuSkinXmas(mouseX, mouseY))    { equipSkin(true);  return; }  // 未解锁则忽略
+        if (renderer::hitMenuQuit(mouseX, mouseY))        { quit_ = true;     return; }
+        return;
+    }
+
+    if (menu_page_ == renderer::MENU_RULE) {
+        // 规则选择：CLASSIC（无技能）/ SKILLS（含技能与风向）
+        if (renderer::hitRuleClassic(mouseX, mouseY))  { skillmode_ = false; menu_page_ = renderer::MENU_MODE; return; }
+        if (renderer::hitRuleSkills(mouseX, mouseY))   { skillmode_ = true;  menu_page_ = renderer::MENU_MODE; return; }
+        if (renderer::hitRuleBack(mouseX, mouseY))     { menu_page_ = renderer::MENU_TITLE; return; }
+        return;
+    }
+
+    if (menu_page_ == renderer::MENU_MODE) {
+        if (renderer::hitMenuPvp(mouseX, mouseY))      { startRound(false); return; }  // 双人热座
+        if (renderer::hitMenuPve(mouseX, mouseY))      { startRound(true);  return; }  // 人机对战
+        if (renderer::hitModeBack(mouseX, mouseY))     { menu_page_ = renderer::MENU_RULE; return; }
+        return;
+    }
+
+    if (menu_page_ == renderer::MENU_PAUSE) {
+        // 暂停页：继续 / 回主菜单 / 音量 -  + / 静音
+        // 音量与静音由 View 自己实现（adjustMusicVolume / toggleMusic），
+        // Controller 只负责转发命中（职责在 View，状态不落 Model）
+        if (renderer::hitPauseResume(mouseX, mouseY))  { resumeGame(); return; }
+        if (renderer::hitPauseHome(mouseX, mouseY))    { backToMenu(); return; }
+        if (renderer::hitVolumeDown(mouseX, mouseY))   { renderer_.adjustMusicVolume(-10); return; }
+        if (renderer::hitVolumeUp(mouseX, mouseY))     { renderer_.adjustMusicVolume(+10); return; }
+        if (renderer::hitMusicMute(mouseX, mouseY))    { renderer_.toggleMusic(); return; }
+        return;
     }
 }
 
@@ -216,9 +257,10 @@ void GameController::armPower()  { armSkill(SKILL_POWER); }
 
 void GameController::armSkill(int id) {
     if (phase_ != PHASE_PLAYING) return;
-    if (game_.usesleft(game_.getcurrentside()) <= 0) return;   // 没次数，不进瞄准
-    skillarmed_ = (skillarmed_ == id) ? -1 : id;               // 再按一次 = 取消
-    hasselection_ = false;                                     // 与选子互斥
+    if (!skillmode_) return;                                  // 经典模式没有技能
+    if (game_.usesleft(game_.getcurrentside()) <= 0) return;  // 没次数，不进瞄准
+    skillarmed_ = (skillarmed_ == id) ? -1 : id;              // 再按一次 = 取消
+    hasselection_ = false;                                    // 与选子互斥
     targets_.clear(); caps_.clear();
     human_.clear();
 }
@@ -355,7 +397,8 @@ void GameController::processTurn() {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
         skillarmed_ = -1;
-        phase_ = PHASE_OVER;     // 状态机切换：棋盘冻结，等按钮/快捷键
+        phase_ = PHASE_PAUSED;     // 结束画面用暂停页承载（含 MAIN MENU / 音量）
+        menu_page_ = renderer::MENU_PAUSE;
         // 积分规则（Controller 自有）：赢 +3，输 +1（积分只跟"打完一局"走）
         points_ += (game_.getwinner() == RED) ? WIN_POINTS : LOSE_POINTS;
         // 谁赢不用我画 —— B 的胜利画面读 game_.getstate()/getwinner() 显示
@@ -365,7 +408,7 @@ void GameController::processTurn() {
 }
 
 // ============================================================
-//  屏幕流转：菜单 → 对局 → 菜单
+//  屏幕流转：菜单 → 对局 → 暂停 → 菜单
 // ============================================================
 void GameController::startRound(bool ai) {
     aimode_ = ai;
@@ -385,6 +428,24 @@ void GameController::startRound(bool ai) {
     log << "===== new game =====\n";
 }
 
+// 暂停：棋盘与 AI 全部冻结（movePhase 在 PHASE_PAUSED 下直接返回）
+void GameController::openPause() {
+    phase_ = PHASE_PAUSED;
+    menu_page_ = renderer::MENU_PAUSE;
+    skillarmed_ = -1;
+    hasselection_ = false;
+    targets_.clear(); caps_.clear();
+    human_.clear();
+}
+
+// 继续：回到对局，AI 重新装填思考冷却
+void GameController::resumeGame() {
+    phase_ = PHASE_PLAYING;
+    bot_.reset();
+    human_.clear();
+}
+
+// 回主菜单：标题页（积分/解锁/皮肤这些跨局状态保留）
 void GameController::backToMenu() {
     phase_ = PHASE_MENU;
     menu_page_ = renderer::MENU_TITLE;
@@ -399,7 +460,7 @@ void GameController::backToMenu() {
 // game::restart() 是 A 正式版接口（含技能复位）
 // ------------------------------------------------------------
 void GameController::restartRound() {
-    if (phase_ == PHASE_MENU) return;   // 菜单里 R 无意义
+    if (phase_ != PHASE_PLAYING) return;   // 菜单/暂停页里 R 无意义
     startRound(aimode_);
 }
 
@@ -407,7 +468,7 @@ void GameController::restartRound() {
 // 动作 2：存档（SAVE 按钮 + S 键）—— 文件 I/O 硬门槛
 // ------------------------------------------------------------
 void GameController::doSave() {
-    if (phase_ == PHASE_MENU) return;
+    if (phase_ != PHASE_PLAYING) return;
     saveload::save(game_, SAVE_PATH);
 }
 
@@ -415,7 +476,7 @@ void GameController::doSave() {
 // 动作 3：读档（LOAD 按钮 + L 键）—— 读进来的可能是一个已结束的局
 // ------------------------------------------------------------
 void GameController::doLoad() {
-    if (phase_ == PHASE_MENU) return;
+    if (phase_ != PHASE_PLAYING) return;
     if (saveload::load(game_, SAVE_PATH)) {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
@@ -425,7 +486,8 @@ void GameController::doLoad() {
         stuckframes_ = 0;
         skillarmed_ = -1;
         human_.clear();
-        phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
+        phase_ = game_.isover() ? PHASE_PAUSED : PHASE_PLAYING;
+        if (phase_ == PHASE_PAUSED) menu_page_ = renderer::MENU_PAUSE;
 
         std::ofstream log(LOG_PATH);
         log << "===== load save =====\n";
@@ -439,7 +501,7 @@ void GameController::doLoad() {
 // A 的 V2 存档含技能状态 → 撤销时增益/风向一起回滚
 // ------------------------------------------------------------
 void GameController::doUndo() {
-    if (phase_ == PHASE_MENU) return;
+    if (phase_ != PHASE_PLAYING) return;
     while (!undostack_.empty()) {
         std::string f = undostack_.back();
         undostack_.pop_back();
@@ -450,14 +512,15 @@ void GameController::doUndo() {
     targets_.clear(); caps_.clear();
     skillarmed_ = -1;
     human_.clear();
-    phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;   // 输了也能悔棋复活
+    phase_ = game_.isover() ? PHASE_PAUSED : PHASE_PLAYING;
+    if (phase_ == PHASE_PAUSED) menu_page_ = renderer::MENU_PAUSE;
 }
 
 // ------------------------------------------------------------
 // 动作 5：人机/人人切换（AI 按钮 + N 键）——只换策略，不写走子逻辑
 // ------------------------------------------------------------
 void GameController::toggleAi() {
-    if (phase_ == PHASE_MENU) return;
+    if (phase_ != PHASE_PLAYING) return;
     aimode_ = !aimode_;
     bot_.reset();
 }
@@ -469,6 +532,12 @@ void GameController::toggleSkin() {
     if (unlocked_) equipped_ = !equipped_;
 }
 
+// ---- 皮肤 equip 的公共实现：NORMAL 永远可换，XMAS 需已解锁 ----
+void GameController::equipSkin(bool on) {
+    if (on && !unlocked_) return;
+    equipped_ = on;
+}
+
 // ------------------------------------------------------------
 // 动作 7：兑换皮肤（REDEEM 按钮）——积分够才成功
 // ------------------------------------------------------------
@@ -478,11 +547,3 @@ void GameController::redeem() {
     points_ -= SHOP_COST;
     unlocked_ = true;
 }
-
-// ---- 皮肤 equip 的公共实现：NORMAL 永远可换，XMAS 需已解锁 ----
-void GameController::equipSkin(bool on) {
-    if (on && !unlocked_) return;
-    equipped_ = on;
-}
-
-// ---- armShield/armPower 的真正入口在 armSkill（见上）----
