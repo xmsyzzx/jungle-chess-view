@@ -36,10 +36,17 @@ namespace {
         }
     }
 
-    // ---- Controller 自有的商店规则（B 的 v16 约定：积分归属 Controller）----
-    const int WIN_POINTS  = 3;   // 赢一局
-    const int LOSE_POINTS = 1;   // 输一局
-    const int SHOP_COST   = 6;   // 兑换圣诞皮肤所需积分
+    // ---- Controller 自有的商店规则 ----
+    // 与 B 的 Renderer v20 对齐：View 的 SHOP_COST = 3，面板文案是
+    // "PLAY 3 GAMES TO UNLOCK" / 画 3 个进度点，因此这里的积分语义就是
+    // "完成的局数"，赢或输都 +1，满 3 局可兑换圣诞皮肤。
+    // ⚠️ 之前这里写的是"赢 +3 / 输 +1，门槛 6"，与 View 的门槛不一致，
+    //    导致 REDEEM 永远点不动（两套 SHOP_COST 打架）——已按 View 规则统一。
+    const int GAME_POINTS = 1;   // 每完成一局（不论胜负）得 1 分
+    const int SHOP_COST   = 3;   // 兑换圣诞皮肤所需局数（与 View 的 SHOP_COST 一致）
+
+    // 商店状态文件：积分与解锁跨程序重启保留（文件 I/O 评分点）
+    const char* const SHOP_PATH = "shop.txt";
 }
 
 GameController::GameController(game& g, renderer& r)
@@ -51,6 +58,30 @@ GameController::GameController(game& g, renderer& r)
       selx_(-1), sely_(-1), hasselection_(false),
       step_(0), stuckframes_(0) {
     // 棋盘初始化（摆子）是 Model 的事，在 game 构造时完成，不归我管。
+    loadShopState();   // 读回上次的积分与解锁状态（跨程序重启保留进度）
+}
+
+// ------------------------------------------------------------
+// 商店状态持久化（文件 I/O）
+//   shop.txt 格式：两行 ASCII —— "points <n>" / "unlocked <0|1>"
+//   积分是"完成的局数"，满 3 局可兑换圣诞皮肤（与 View 的 SHOP_COST=3 一致）
+// ------------------------------------------------------------
+void GameController::loadShopState() {
+    std::ifstream f(SHOP_PATH);
+    if (!f) return;                       // 首次运行没有该文件，正常
+    std::string tag;
+    int v = 0;
+    while (f >> tag >> v) {
+        if (tag == "points")   points_ = (v < 0) ? 0 : v;
+        else if (tag == "unlocked") unlocked_ = (v != 0);
+    }
+}
+
+void GameController::saveShopState() {
+    std::ofstream f(SHOP_PATH);
+    if (!f) return;
+    f << "points " << points_ << "\n";
+    f << "unlocked " << (unlocked_ ? 1 : 0) << "\n";
 }
 
 // ============================================================
@@ -399,8 +430,9 @@ void GameController::processTurn() {
         skillarmed_ = -1;
         phase_ = PHASE_PAUSED;     // 结束画面用暂停页承载（含 MAIN MENU / 音量）
         menu_page_ = renderer::MENU_PAUSE;
-        // 积分规则（Controller 自有）：赢 +3，输 +1（积分只跟"打完一局"走）
-        points_ += (game_.getwinner() == RED) ? WIN_POINTS : LOSE_POINTS;
+        // 积分规则（Controller 自有）：完成一局 +1（与 View 的 "PLAY 3 GAMES" 一致）
+        points_ += GAME_POINTS;
+        saveShopState();            // 立刻落盘，重启也不丢进度
         // 谁赢不用我画 —— B 的胜利画面读 game_.getstate()/getwinner() 显示
     } else {
         game_.switchturn();      // 换边（Model 内部会顺带跑技能回合钩子）
@@ -531,7 +563,6 @@ void GameController::toggleAi() {
 void GameController::toggleSkin() {
     if (unlocked_) equipped_ = !equipped_;
 }
-
 // ---- 皮肤 equip 的公共实现：NORMAL 永远可换，XMAS 需已解锁 ----
 void GameController::equipSkin(bool on) {
     if (on && !unlocked_) return;
@@ -543,7 +574,8 @@ void GameController::equipSkin(bool on) {
 // ------------------------------------------------------------
 void GameController::redeem() {
     if (unlocked_) return;             // 已兑换，无效果
-    if (points_ < SHOP_COST) return;   // 积分不足，无效果
+    if (points_ < SHOP_COST) return;   // 局数不足，无效果（门槛与 View 一致：3）
     points_ -= SHOP_COST;
     unlocked_ = true;
+    saveShopState();                   // 解锁状态落盘，重启不丢
 }

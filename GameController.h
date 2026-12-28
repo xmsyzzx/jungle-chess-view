@@ -101,6 +101,8 @@ private:
     void openPause();                              // ESC / MENU 按钮 → 暂停页
     void resumeGame();                             // 继续游戏
     void redeem();                                 // 兑换皮肤（扣积分）
+    void loadShopState();                          // 读回积分/解锁（shop.txt）
+    void saveShopState();                          // 写回积分/解锁（shop.txt）
 
     // 人类核心交互（技能瞄准优先，其次选子/换选/走子/取消）
     void onCellClicked(int x, int y);
