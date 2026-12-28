@@ -80,11 +80,11 @@ private:
     int  skillarmed_;     // 瞄准中的技能：A 的 skillid(0/1)，-1=无
 
     // ---- 商店与皮肤 ----
-    // 兑换规则：玩家（红方）连赢 3 局才能兑换圣诞皮肤。
-    // points_ 是"连胜进度"的显示副本 = min(winstreak_, SHOP_COST)，
-    // 直接推给 View 显示成 "POINTS x / 3" 与 3 个进度点。
-    int  points_;         // 连胜进度（显示用，0..3）
-    int  winstreak_;      // 红方当前连胜局数，输一局归零
+    // 兑换规则（严格按 B 的 View 语义）：打完 3 局即可兑换圣诞皮肤。
+    // View 文案 "PLAY 3 GAMES TO UNLOCK THE CHRISTMAS SKIN"，画 3 个进度点、
+    // 显示 "POINTS x / 3"。points_ 即"已玩局数"，0..3 封顶后不再增长；
+    // 兑换不消耗进度（解锁后保持 3/3）。
+    int  points_;         // 已玩局数（显示用，0..3）
     bool unlocked_;       // 皮肤是否已兑换
     bool equipped_;       // 是否装备圣诞皮肤
     bool quit_;           // 菜单 QUIT → 退出主循环
