@@ -1,0 +1,223 @@
+斗兽棋 C++ 项目 —— 给 Controller 同学的开工清单（v7 · 与当前代码同步）
+==================================================
+更新说明：本清单最初为 Day 1 最小骨架（仅 GameController.h/.cpp + main.cpp），
+现按实际交付 v7 同步。Controller 层共 4 个文件 + 入口 main.cpp，
+新增 moveprovider.h/.cpp 用于将「人类输入」与「电脑出招」统一为同一抽象。
+
+==================================================
+一、你的职责
+==================================================
+  你是"桥梁"：接收用户输入，调 Model 改数据，再让 View 刷新。
+  铁律：数据流单向，你是 Model 和 View 之间唯一的连接点。
+  你不实现规则（归 A）、不实现绘制（归 B）、不直接改棋盘数据。
+
+==================================================
+二、你要写的文件
+==================================================
+  1) GameController.h / GameController.cpp   —— 控制器主体（调度 + 界面态，v7）
+  2) moveprovider.h / moveprovider.cpp       —— 出招者策略族（Controller 自有继承体系）
+  3) main.cpp                                —— 程序入口，组装三个对象
+
+  为什么最初说"两个文件"，现在变成四个？
+    Day 1 分工给出的是能开工的最小约定。实际开发中，鼠标点击是"瞬时事件"，
+    AI 是"每帧轮询 + 60 帧冷却 + 扫描合法着法"，两者节奏不同构。
+    抽象出 moveprovider::nextmove() 后，humanpicker 缓存点击、aigreedy 自行决策，
+    GameController 只认这一个接口，人类与电脑共用同一条走子管道。
+    同时它构成 Controller 层的继承多态（全项目三套多态体系之一），
+    新增联机对手/第二种 AI 只需加派生类，既有代码零改动（开闭原则）。
+
+  ------------------------------------------------------------
+  GameController.h（实际声明骨架）
+  ------------------------------------------------------------
+  class GameController {
+  public:
+      GameController(game& g, renderer& r);   // 引用持有，不用全局变量
+      GameController(const GameController&) = delete;            // 禁拷贝
+      GameController& operator=(const GameController&) = delete; // 禁赋值
+      void handleClick(int mouseX, int mouseY); // 鼠标路由入口
+      void run();                               // 四相主循环
+  private:
+      void inputPhase();   // ESC / 键位表 / 鼠标
+      void movePhase();    // 仅对局中：出招者 → 统一管道（暂停时冻结）
+      void uiPhase();      // 推送商店/技能/选中/面板行给 View
+      void viewPhase();    // renderMenu(page) 或 render(game_, step_)
+
+      enum ctrlphase { PHASE_MENU, PHASE_PLAYING, PHASE_OVER, PHASE_PAUSED };
+      ctrlphase phase_;  int menu_page_;       // 屏幕流转归 Controller
+
+      game&     game_;        // Model：只调公开接口
+      renderer& renderer_;    // View：只调 push 系列和 render/renderMenu
+
+      humanpicker human_;  aigreedy bot_;  bool aimode_;       // 策略模式
+      bool skillmode_;     int skillarmed_;                     // 规则与技能
+      int points_;  bool unlocked_, equipped_, quit_;           // 商店与皮肤
+      int selx_, sely_;    bool hasselection_;                  // 选中态（不进 Model）
+
+      std::vector<std::string> undostack_;                      // 悔棋快照栈
+      std::vector<std::pair<int,int> > targets_, caps_;         // 可走 / 可吃格
+      std::vector<std::string> panellines_;                     // MOVE LOG（ASCII）
+      int step_, stuckframes_;                                  // 步数 / 困死看门狗
+
+      void handleMenuClick(int, int); void startRound(bool ai);
+      void backToMenu(); void openPause(); void resumeGame();
+      void redeem(); void loadShopState(); void saveShopState();
+      void onCellClicked(int, int); void refreshTargets();
+      bool doTryMove(int fx, int fy, int tx, int ty);           // 唯一走子管道
+      void processTurn();
+      // 按钮与快捷键共用的动作函数
+      void restartRound(); void doSave(); void doLoad(); void doUndo();
+      void toggleAi(); void toggleSkin(); void equipSkin(bool on);
+      void armShield(); void armPower(); void armSkill(int id);
+  };
+
+  ------------------------------------------------------------
+  main.cpp
+  ------------------------------------------------------------
+  int main() {
+      game g;                          // Model：数据 + 规则引擎（构造时摆子）
+      renderer view;                   // View：只读、只画界面
+      GameController controller(g, view);  // 桥梁：引用持有两者
+      controller.run();
+      return 0;
+  }
+
+  ------------------------------------------------------------
+  moveprovider.h（策略模式）
+  ------------------------------------------------------------
+  class moveprovider {
+  public:
+      virtual ~moveprovider() {}
+      virtual bool nextmove(int& fx, int& fy, int& tx, int& ty) = 0;
+  };
+  class humanpicker : public moveprovider {  // 缓存鼠标事件投喂的一手棋
+      void offer(int fx, int fy, int tx, int ty); void clear();
+  };
+  class aigreedy : public moveprovider {     // 蓝方：60 帧冷却 + 贪心吃大子
+      explicit aigreedy(const game& g); void reset();
+  };
+
+==================================================
+三、你会用到的接口（实际头文件，注意全小写命名）
+==================================================
+  【game.h —— A 提供】
+    enum gamestate { RUNNING, RED_WIN, BLUE_WIN, DRAW };
+    enum side { RED, BLUE };                      // 定义在 piece.h
+    side getcurrentside() const;  gamestate getstate() const;
+    bool isover() const;          side getwinner() const;
+    const board& getboard() const;
+    bool islegalmove(int,int,int,int) const;       // 跳河/下水/吃子全在这里判
+    bool caneat(const piece&, const piece&) const;
+    bool trymove(int,int,int,int);                 // 走子，成功返回 true
+    void checkwin();              void switchturn(); void restart();
+    bool useskill(int id, int x, int y); int usesleft(side s) const;
+    const skill& getskill() const;
+
+  【piece.h / board.h —— 选中判断与棋谱用】
+    enum rank { MOUSE, CAT, DOG, WOLF, LEOPARD, TIGER, LION, ELEPHANT };
+    piece: getside() / isalive() / getrank() / name()（虚函数，多态取兽名）
+    board: pieceat(int x, int y) const
+    坐标范围：列 0~6，行 0~8（9 行 × 7 列）
+
+  【renderer.h —— B 提供，全小写，另有 CamelCase 别名】
+    生命周期：init() / shutdown() / shouldClose()
+    渲染：render(const game&, int stepCount = -1) / renderMenu(int page)
+    枚举：MenuPage { MENU_TITLE=0, MENU_RULE=1, MENU_MODE=2, MENU_PAUSE=3 }
+    坐标换算：static bool pixelToCell(int px, int py, int& x, int& y)
+    命中检测：hitMenuStart / hitRuleClassic / hitRuleSkills / hitMenuPvp /
+              hitMenuPve / hitPauseResume / hitGameMenu / hitSaveButton /
+              hitLoadButton / hitUndoButton / hitAiButton / hitRestartButton /
+              hitRedeemButton / hitSkinButton / hitVolumeDown / hitVolumeUp ...
+    状态推送：setMousePos / setctrlinfo / setSelection / setCaptureTargets /
+              setMoveLog / setshopinfo / setChristmasSkin / setskillmode /
+              setskillarmed / clearSelection
+    几何常量：COLS=7, ROWS=9, CELL=72, BOARD_X=60, BOARD_Y=60
+
+  【saveload.h —— A 提供，全静态】
+    static bool save(const game& g, const string& path);
+    static bool load(game& g, const string& path);
+    // 手动存读档、悔棋快照都复用它（V2 格式含技能 buff 与风向）
+
+  【skill.h —— A 提供】
+    skillid: SKILL_SHIELD(0) / SKILL_POWER(1)；校验与次数全在 Model
+
+==================================================
+四、你的核心逻辑
+==================================================
+  主循环 run()：renderer_.init() → SetExitKey(0) → 每帧
+      inputPhase() → movePhase() → uiPhase() → viewPhase() → renderer_.shutdown()
+
+  inputPhase()：
+    ESC：对局/结束 → 暂停；暂停 → 继续
+    键位表（数据驱动，加快捷键 = 加一行）：
+      R 重开 / S 存档 / L 读档 / U 悔棋 / N 人机切换 / X 皮肤 /
+      1 金钟罩 / 2 神兵附体
+    左键 → handleClick(GetMouseX(), GetMouseY())
+
+  handleClick(mx, my)：
+    PHASE_MENU / PHASE_PAUSED → handleMenuClick（四页菜单按钮路由）
+    否则依次判：MENU 入口 → 五按钮 → 商店条两按钮
+    → 非 PHASE_PLAYING 直接返回 → pixelToCell 换算 → onCellClicked(x,y)
+
+  onCellClicked(x, y)：
+    0. skillarmed_ >= 0：点己方活兽 → game_.useskill(...)，成败都解除瞄准
+    1. 未选中：pieceAt(x,y) 是当前回合方的活兽 → 选中，refreshTargets()
+    2. 已选中：点自己 → 取消；点己方另一只 → 改选；
+              否则 human_.offer(selx_, sely_, x, y)（下一帧由管道消费）
+
+  refreshTargets()：遍历 7×9 问 game_.islegalmove() → targets_；
+                    其中有敌兽的子集 → caps_，供 View 画绿框 / 橙圈
+
+  doTryMove(fx, fy, tx, ty) —— 全文件唯一调用 trymove 之处：
+    1. 拍快照 undo_<栈深>.txt（saveload::save）
+    2. game_.trymove(...)，失败直接返回
+    3. 入 undostack_、++step_
+    4. 记 moves.log + panellines_（最多 8 行，ASCII）
+    5. processTurn() → game_.checkwin() →
+       结束：phase_ = PHASE_OVER，points_ +1 并落盘 shop.txt；
+       未结束：game_.switchturn()
+
+  doUndo()：pop 快照 → saveload::load 回滚；人机模式连电脑那步一起撤
+  startRound(bool ai)：game_.restart()，清空选中/快照栈/棋谱，进 PHASE_PLAYING
+
+==================================================
+五、你的铁律（违反会扣"低耦合"分）
+==================================================
+  1. 用引用/指针持有 Game 和 Renderer，禁用拷贝，不用全局变量。
+  2. 选中态（selx_/sely_/hasselection_）、屏幕流转、瞄准态、商店积分
+     都是你自己的状态，放 Controller，别塞进 Model。
+  3. 不要自己改棋盘数据、不要自己判规则：走子一律 game_.trymove，
+     判胜一律 game_.checkwin，合法性一律 game_.islegalmove，
+     技能校验一律 game_.useskill。
+  4. 让 View 刷新只调 renderer_.render / renderMenu 与 set* 推送系列，
+     按钮命中矩形一律用 renderer::hit*Button，不重复定义坐标。
+  5. 跨层语义转换集中在 uiPhase：Model 的 skillid 0/1 → View 的热键 1/2
+     （setskillarmed(skillarmed_ < 0 ? -1 : skillarmed_ + 1)）。
+
+==================================================
+六、可以先开工的部分（不依赖 A/B 的实现）
+==================================================
+  1. #include "moveprovider.h"，写出 GameController.h 声明与 main.cpp。
+  2. 写 run() 四相主循环空壳，让窗口能亮、能响应鼠标。
+  3. 写 handleClick 中的路由优先级与 pixelToCell（纯数学）。
+  4. 写选中/取消/改选的状态机（selx_/sely_/hasselection_）。
+  5. 等 A/B 交出 game.h 与 renderer.h，接上 trymove/checkwin/switchturn 与 set*。
+
+==================================================
+七、数据流（你是发起者，严格单向）
+==================================================
+  鼠标/键盘 → inputPhase / handleClick
+            → 出招者（humanpicker / aigreedy）→ movePhase
+            → doTryMove → game_.trymove(改数据)
+                        → game_.checkwin / switchturn
+            → uiPhase 推送界面态
+            → viewPhase: renderer_.render(game_, step_) / renderMenu(page)
+
+  View 只读、你只调、Model 只算，谁越界谁负责。
+
+==================================================
+八、文件 I/O 的四个场景（评分点覆盖）
+==================================================
+  save.txt     手动存档 / 读档（saveload::save/load）
+  undo_N.txt   走子前快照，多步悔棋（复用同一接口，按栈深编号不积垃圾）
+  moves.log    ASCII 棋谱（兽名经 piece::name() 多态取得）
+  shop.txt     已玩局数与解锁状态（Controller 自有读写，跨重启保留）
