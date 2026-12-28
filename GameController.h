@@ -80,7 +80,11 @@ private:
     int  skillarmed_;     // 瞄准中的技能：A 的 skillid(0/1)，-1=无
 
     // ---- 商店与皮肤 ----
-    int  points_;         // 累计积分：每完成一局 +1（与 View 的 SHOP_COST=3 对齐）
+    // 兑换规则：玩家（红方）连赢 3 局才能兑换圣诞皮肤。
+    // points_ 是"连胜进度"的显示副本 = min(winstreak_, SHOP_COST)，
+    // 直接推给 View 显示成 "POINTS x / 3" 与 3 个进度点。
+    int  points_;         // 连胜进度（显示用，0..3）
+    int  winstreak_;      // 红方当前连胜局数，输一局归零
     bool unlocked_;       // 皮肤是否已兑换
     bool equipped_;       // 是否装备圣诞皮肤
     bool quit_;           // 菜单 QUIT → 退出主循环
@@ -103,9 +107,9 @@ private:
     void backToMenu();                             // 回主菜单（标题页）
     void openPause();                              // ESC / MENU 按钮 → 暂停页
     void resumeGame();                             // 继续游戏
-    void redeem();                                 // 兑换皮肤（扣积分）
-    void loadShopState();                          // 读回积分/解锁（shop.txt）
-    void saveShopState();                          // 写回积分/解锁（shop.txt）
+    void redeem();                                 // 兑换皮肤（连赢满 3 局才可）
+    void loadShopState();                          // 读回连胜进度/解锁（shop.txt）
+    void saveShopState();                          // 写回连胜进度/解锁（shop.txt）
 
     // 人类核心交互（技能瞄准优先，其次选子/换选/走子/取消）
     void onCellClicked(int x, int y);

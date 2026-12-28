@@ -37,15 +37,16 @@ namespace {
     }
 
     // ---- Controller 自有的商店规则 ----
-    // 与 B 的 Renderer v20 对齐：View 的 SHOP_COST = 3，面板文案是
-    // "PLAY 3 GAMES TO UNLOCK" / 画 3 个进度点，因此这里的积分语义就是
-    // "完成的局数"，赢或输都 +1，满 3 局可兑换圣诞皮肤。
-    // ⚠️ 之前这里写的是"赢 +3 / 输 +1，门槛 6"，与 View 的门槛不一致，
-    //    导致 REDEEM 永远点不动（两套 SHOP_COST 打架）——已按 View 规则统一。
-    const int GAME_POINTS = 1;   // 每完成一局（不论胜负）得 1 分
-    const int SHOP_COST   = 3;   // 兑换圣诞皮肤所需局数（与 View 的 SHOP_COST 一致）
+    // 兑换条件：红方（玩家）连赢 3 局。
+    // View 的 SHOP_COST = 3，画 3 个进度点、显示 "POINTS x / 3"，
+    // 所以这里把"连胜进度"推给它显示（0..3 封顶，多出来的连胜不再增长）。
+    // ⚠️ 历史沿革：最初写的是"赢 +3 / 输 +1，门槛 6"，与 View 的门槛不一致，
+    //    导致 REDEEM 永远点不动（两套 SHOP_COST 打架）；随后改为"每局 +1"，
+    //    现按需求收敛为"连赢 3 局"。
+    const int WIN_STREAK_TARGET = 3;   // 连赢多少局可兑换
+    const int SHOP_COST         = 3;   // 与 View 的 SHOP_COST 一致（进度点个数）
 
-    // 商店状态文件：积分与解锁跨程序重启保留（文件 I/O 评分点）
+    // 商店状态文件：连胜进度与解锁跨程序重启保留（文件 I/O 评分点）
     const char* const SHOP_PATH = "shop.txt";
 
     // 电脑"困死"看门狗阈值：2 × AI 思考冷却(60 帧) = 120 帧仍不出手 → 判负
@@ -57,7 +58,7 @@ GameController::GameController(game& g, renderer& r)
       game_(g), renderer_(r),
       human_(), bot_(g), aimode_(false),
       skillmode_(false), skillarmed_(-1),
-      points_(0), unlocked_(false), equipped_(false), quit_(false),
+      points_(0), winstreak_(0), unlocked_(false), equipped_(false), quit_(false),
       selx_(-1), sely_(-1), hasselection_(false),
       step_(0), stuckframes_(0) {
     // 棋盘初始化（摆子）是 Model 的事，在 game 构造时完成，不归我管。
@@ -67,7 +68,7 @@ GameController::GameController(game& g, renderer& r)
 // ------------------------------------------------------------
 // 商店状态持久化（文件 I/O）
 //   shop.txt 格式：两行 ASCII —— "points <n>" / "unlocked <0|1>"
-//   积分是"完成的局数"，满 3 局可兑换圣诞皮肤（与 View 的 SHOP_COST=3 一致）
+//   points 存的是连胜进度（0..3），满 3 可兑换圣诞皮肤
 // ------------------------------------------------------------
 void GameController::loadShopState() {
     std::ifstream f(SHOP_PATH);
@@ -78,6 +79,7 @@ void GameController::loadShopState() {
         if (tag == "points")   points_ = (v < 0) ? 0 : v;
         else if (tag == "unlocked") unlocked_ = (v != 0);
     }
+    winstreak_ = points_;                 // 连胜进度即显示进度
 }
 
 void GameController::saveShopState() {
@@ -438,8 +440,18 @@ void GameController::processTurn() {
         // 胜利音乐）是靠 render(game_) 里检测 isover() 触发的，切走就没了。
         // 玩家按 ESC / 点 MENU 才进暂停页（那里有 MAIN MENU 等出口）。
         phase_ = PHASE_OVER;
-        // 积分规则（Controller 自有）：完成一局 +1（与 View 的 "PLAY 3 GAMES" 一致）
-        points_ += GAME_POINTS;
+        // 商店规则（Controller 自有）：红方（玩家）连赢 3 局才可兑换皮肤。
+        //   赢一局 → 连胜 +1；输一局或平局 → 连胜归零
+        //   points_ 是给 View 显示的进度副本（0..3 封顶）
+        // ⚠️ 必须看 getstate() 而不是 getwinner()：平局时 getwinner() 返回
+        //    当前方（Model 的实现约定），会把平局误判成"赢"。
+        if (game_.getstate() == RED_WIN) {
+            ++winstreak_;
+            points_ = (winstreak_ < SHOP_COST) ? winstreak_ : SHOP_COST;
+        } else {
+            winstreak_ = 0;
+            points_ = 0;
+        }
         saveShopState();            // 立刻落盘，重启也不丢进度
         // 谁赢不用我画 —— B 的胜利画面读 game_.getstate()/getwinner() 显示
     } else {
@@ -582,8 +594,9 @@ void GameController::equipSkin(bool on) {
 // ------------------------------------------------------------
 void GameController::redeem() {
     if (unlocked_) return;             // 已兑换，无效果
-    if (points_ < SHOP_COST) return;   // 局数不足，无效果（门槛与 View 一致：3）
-    points_ -= SHOP_COST;
+    if (points_ < SHOP_COST) return;   // 连胜不足 3 局，无效果（门槛与 View 一致）
+    // 兑换不消耗连胜进度：points_ 是"连胜进度"而不是可消耗的货币，
+    // 解锁后 points_ 保持满格显示（View 仍显示 3 / 3）
     unlocked_ = true;
     saveShopState();                   // 解锁状态落盘，重启不丢
 }
