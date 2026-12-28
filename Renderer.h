@@ -174,6 +174,7 @@ public:
     // Presentation only: A / C must supply the matching Model rule switch.
     void setskillmode(bool on);
     static bool hitPauseResume(int px, int py);
+    static bool hitGameMenu(int px, int py);     // Visible in-game MENU entry.
     static bool hitPauseHome(int px, int py);
     static bool hitVolumeDown(int px, int py);
     static bool hitVolumeUp(int px, int py);

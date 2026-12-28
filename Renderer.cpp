@@ -118,6 +118,7 @@ const StatusButton MENU_SKILLS  = { 300, 636, 400, 88, "SKILLS" };
 const StatusButton MENU_BACK  = { 200, 800, 270, 46, "BACK"           };
 const StatusButton MODE_BACK  = { 530, 800, 270, 46, "BACK"           };
 const StatusButton PAUSE_RESUME= { 330, 274, 340, 64, "RESUME" };
+const StatusButton GAME_MENU  = { 824, 72, 78, 36, "MENU" };
 const StatusButton PAUSE_HOME  = { 330, 590, 340, 58, "MAIN MENU" };
 const StatusButton VOL_DOWN    = { 310, 410,  64, 64, "-" };
 const StatusButton VOL_UP      = { 626, 410,  64, 64, "+" };
@@ -653,6 +654,7 @@ void renderer::setskillmode(bool on) {
     skillMode_ = on;
     if (!on) skillArmed_ = -1;
 }
+bool renderer::hitGameMenu(int px, int py)       { return inButton(GAME_MENU, px, py); }
 bool renderer::hitPauseResume(int px, int py)   { return inButton(PAUSE_RESUME, px, py); }
 bool renderer::hitPauseHome(int px, int py)     { return inButton(PAUSE_HOME, px, py); }
 bool renderer::hitVolumeDown(int px, int py)    { return inButton(VOL_DOWN, px, py); }
@@ -758,6 +760,7 @@ void renderer::updateButtonFeedback(int page) {
     if (!click) return;
     bool button = false;
     if (page == -1) {
+        button = hitGameMenu(mouseX_, mouseY_);
         for (int i = 0; i < 5; ++i) button = button || inButton(STATUS_BTNS[i], mouseX_, mouseY_);
         button = button || hitRedeemButton(mouseX_, mouseY_) || hitSkinButton(mouseX_, mouseY_);
     } else if (page == MENU_TITLE) {
@@ -1902,9 +1905,10 @@ void renderer::drawUI(const Game& game, int stepCount) {
     Rectangle head = { (float)(PANEL_X + 10), (float)(BOARD_Y + 6),
                        (float)(PANEL_W - 20), 50 };
     DrawRectangleRounded(head, 0.22f, 8, C_HEAD);
-    DrawCircle(PANEL_X + PANEL_W - 30, BOARD_Y + 31, 7, Color{190,202,200,255});
-
     DrawText("JUNGLE CHESS", PANEL_X + 24, BOARD_Y + 22, 20, C_TEXT);
+    // Visible entry to the existing pause page. Controller switches to
+    // renderMenu(MENU_PAUSE) when hitGameMenu() reports a click.
+    drawMenuButton(GAME_MENU, C_GOLD, false, 0);
     DrawRectangle(PANEL_X + 20, BOARD_Y + 70, PANEL_W - 40, 2, C_LINE);
     DrawText("TURN", PANEL_X + 20, BOARD_Y + 85, 13, C_MUTED);
     DrawCircle(PANEL_X + 27, BOARD_Y + 112, 6,
@@ -2133,6 +2137,14 @@ void renderer::renderMenu(int page) {
                        Vector2{0,0}, 0, C_WHITE);
         }
         drawMenuPage(page);
+#ifdef RENDERER_VISUAL_TEST
+        if (visualShotPath_[0] != '\0') {
+            Image image = LoadImageFromScreen();
+            ExportImage(image, visualShotPath_);
+            UnloadImage(image);
+            visualShotPath_[0] = '\0';
+        }
+#endif
         EndDrawing();
         return;
     }
@@ -2290,7 +2302,8 @@ void renderer::drawMenuPage(int page) {
         }
         drawMenuButton(musicMuted() ? MUSIC_UNMUTE : MUSIC_MUTE, M_PEACH, false, 0);
         drawMenuButton(PAUSE_HOME, M_PEACH, false, 0);
-        pixelTextCenter("ESC TO RESUME - YOUR GAME IS KEPT", 500, 683, 2, M_TEXT);
+        pixelTextCenter("MAIN MENU KEEPS THIS GAME IN MEMORY", 500, 677, 1, M_TEXT);
+        pixelTextCenter("ESC PAUSES / RESUMES", 500, 696, 1, M_TEXT);
         return;
     }
     const int mx = mouseX_, my = mouseY_;
