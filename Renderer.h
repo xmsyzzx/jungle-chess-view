@@ -48,6 +48,8 @@
 //       textures sit above the centred JUNGLE CHESS title; every button moves
 //       to the bottom of the window. Text is drawn as chunky pixel glyphs
 //       (no font dependency) and buttons are hard-edged pixel panels.
+//      setskillarmed(-1/1/2) is the presentation-only hand-off for C.
+//      Keep A's skill.h beside the other Model headers when using that branch.
 // ============================================================
 #ifndef RENDERER_H
 #define RENDERER_H
@@ -63,10 +65,22 @@
 #include "piece.h"      // From A: rank / side / piece and 8 derived classes
 #include "board.h"      // From A: celltype / cell / board
 #include "game.h"       // From A: gamestate / game
+// A's official skill module is optional for older branches. When present,
+// the View only reads game.getskill()/usesleft(); no skill rules live here.
+#if defined(__has_include)
+#  if __has_include("skill.h")
+#    include "skill.h"
+#    define RENDERER_HAS_SKILLS 1
+#  endif
+#endif
 
 #include <string>
 #include <utility>
 #include <vector>
+#include <cstdio>
+
+// Shared by the header declaration and the .cpp's private layout table.
+struct StatusButton { int x, y, w, h; const char* label; };
 
 #ifdef RENDERER_USE_RAYLIB
 #include "raylib.h"     // Only the graphical backend depends on Raylib
@@ -130,11 +144,14 @@ public:
     void render(const Game& game, int stepCount = -1);  // Main entry point
 
     // ---- v17 Main menu (presentation only; Controller owns the flow) ----
-    // MenuPage mirrors the Controller's screen enum: 0 = title, 1 = mode picker.
+    // 0 title, 1 rule picker, 2 PvP/PvE, 3 pause. C owns this flow.
     // renderMenu() takes over BeginDrawing/EndDrawing, so the Controller calls
     // it INSTEAD of render() while a menu page is active (no Model is touched).
-    enum MenuPage { MENU_TITLE = 0, MENU_MODE = 1 };
+    enum MenuPage { MENU_TITLE = 0, MENU_RULE = 1, MENU_MODE = 2, MENU_PAUSE = 3 };
     void renderMenu(int page);
+#ifdef RENDERER_VISUAL_TEST
+    void takeVisualScreenshot(const char* path); // Capture before EndDrawing.
+#endif
     // Hit tests for every menu button (static rectangles, English labels).
     // Title: START GAME / SKIN NORMAL / SKIN CHRISTMAS / QUIT
     // Mode picker: TWO PLAYERS / VS COMPUTER / BACK
@@ -145,6 +162,22 @@ public:
     static bool hitMenuPvp(int px, int py);
     static bool hitMenuPve(int px, int py);
     static bool hitMenuBack(int px, int py);
+    // v20: START -> CLASSIC / SKILLS -> TWO PLAYERS / VS COMPUTER.
+    static bool hitRuleClassic(int px, int py);
+    static bool hitRuleSkills(int px, int py);
+    static bool hitRuleBack(int px, int py);
+    static bool hitModeBack(int px, int py);
+    // Compatibility: older C uses this for BACK from the opponent picker.
+    static bool hitMenuBackFromMode(int px, int py) { return hitModeBack(px, py); }
+    // Controller pushes the selected rules once per frame (View never toggles
+    // the rule system): false = classic (no skill UI), true = skills + wind.
+    // Presentation only: A / C must supply the matching Model rule switch.
+    void setskillmode(bool on);
+    static bool hitPauseResume(int px, int py);
+    static bool hitPauseHome(int px, int py);
+    static bool hitVolumeDown(int px, int py);
+    static bool hitVolumeUp(int px, int py);
+    static bool hitMusicMute(int px, int py);
 
     // ---- Read-only tools for the Controller (pure math, no side effects) ----
     static bool pixelToCell(int px, int py, int& x, int& y);
@@ -172,7 +205,12 @@ public:
     void setSelection(int x, int y,
                       const std::vector<std::pair<int, int> >& legalTargets);
     void clearSelection();
-    void setMousePos(int px, int py);     // Used for RESTART hover feedback
+    void setMousePos(int px, int py);     // Button hover / press feedback
+    void playButtonSound(bool back = false); // View-only UI feedback; M = music mute
+    void toggleMusic();
+    void adjustMusicVolume(int step);        // Pause menu: 10 percentage points
+    int musicVolume() const;                 // 0..100, for the pause UI
+    bool musicMuted() const;                 // Button caption / unavailable audio
     // [Compat] Controller v3 pushes its own UI state once per frame.
     // Maps onto the View's selection state and two small status flags;
     // the View still computes no rules and never writes to the Model.
@@ -184,6 +222,13 @@ public:
     // points = completed games / accumulated points, unlocked = redeemed,
     // equipped = Christmas skin currently on. Also drives setChristmasSkin.
     void setshopinfo(int points, bool unlocked, bool equipped);
+    // v19: skill-targeting prompt only. Values are the visible hotkey numbers:
+    // -1 = none, 1 = SHIELD, 2 = POWER. A's skillid enum is 0/1, so C passes
+    // skillarmed_ < 0 ? -1 : skillarmed_ + 1. No skill is cast by the View.
+    void setskillarmed(int id);
+#ifdef RENDERER_VISUAL_TEST
+    void setWindPreviewStyle(int style); // Compatibility no-op for visual tests.
+#endif
 
     // [Optional] Capturable targets: coordinates among legalTargets that hold
     // an enemy piece. The View only changes colours, never judges rules.
@@ -215,6 +260,11 @@ private:
     bool shopUnlocked_;              // v16: has the skin been redeemed
     bool shopSkinOn_;                // v16: is the skin equipped right now
     bool aiMode_, canUndo_;          // Controller UI flags (setctrlinfo)
+    bool skillMode_;                 // v20: selected CLASSIC / SKILLS ruleset
+    int  skillArmed_;                // v19: -1 none / 1 SHIELD / 2 POWER
+#ifdef RENDERER_VISUAL_TEST
+    char visualShotPath_[512];        // Isolated framebuffer capture only.
+#endif
     bool hasSelection_;
     int  selX_, selY_;
     int  mouseX_, mouseY_;
@@ -228,19 +278,28 @@ private:
     Texture2D texSnow_, texIce_, texHat_;
     Texture2D texThrone_;
     Texture2D texPiece_[8];
+    Texture2D texButton_[2];             // Biscuit / Christmas pixel quilting
+    RenderTexture2D pauseFrame_;          // Cached board behind the pause overlay
     bool grassOK_, waterOK_, woodOK_, throneOK_, pieceOK_[8];
-    bool snowOK_, iceOK_, hatOK_;
+    bool snowOK_, iceOK_, hatOK_, buttonOK_[2], pauseFrameOK_;
 
     void loadTextures();
     void unloadTextures();
     void drawTerrainCell(const Board& board, int x, int y);  // One terrain cell
     void drawPieceBadge(int cx, int cy, ::rank r, side s, float scale = 1.0f);
+    void drawWindEffect(const Game& game);                     // River flow, drawn below pieces
+    void drawShieldShell(int cx, int cy, float scale);         // Golden dome above the portrait
+    void drawSkillOverlay(const Game& game);                   // v19 badges on live pieces
+    void drawSkillStatus(const Game& game);                    // counts / wind / hotkeys
     void drawFallbackTerrain(int px, int py, int kind);       // Missing texture fallback
     void drawStatusButtons();                                // Status-panel buttons
+    void drawButtonSkin(int x, int y, int w, int h, bool pressed, bool xmas);
+    void drawMenuButton(const StatusButton& b, Color fill, bool disabled, const char* sub);
     void drawShopBar();                                      // Bottom Christmas shop strip
     void drawMenuPage(int page);                             // v17 title / mode picker
     void drawMenuPortrait(int cx, int cy, ::rank r, side s, int size);
     void menuTitle();
+    int buttonHover_, buttonHeld_, lastMouseX_, lastMouseY_; // Visual hover state
     // ---- Pure presentation animation (private cache, never touches Model) ----
     struct PieceSnap { int x, y; ::rank r; side s; };
     struct MoveAnim  { int fx, fy, tx, ty; ::rank r; side s; double t0; };
@@ -260,9 +319,18 @@ private:
 
 #ifdef RENDERER_AUDIO_ON
     Sound winSfx_;                      // Victory music
-    Sound moveSfx_[6];                  // STEP / SWIM / RIVER / TRAP / CAPTURE / DEN
-    bool  audioOK_, sfxOK_, moveSfxOK_[6];
-    void  playMoveSfx(int idx);          // Play one short move sound
+    Sound moveSfx_[8];                  // six common + SNOW_STEP / ICE_GLIDE
+    Sound clickSfx_, backSfx_;          // UI click / return feedback
+    bool  audioOK_, sfxOK_, moveSfxOK_[8];
+    bool  clickOK_, backOK_, musicMuted_;
+    bool  pointerWasDown_;                 // View-only button click feedback
+    int   displayedPage_;                  // -1 = board; MenuPage otherwise
+    int   musicVolume_, musicTrack_;         // -1 = no track selected
+    Music musicTracks_[4];                   // Spring/Xmas, menu/game variations
+    bool  musicOK_[4];
+    void  playMoveSfx(int idx);              // Play one short move sound
+    void  updateMusic(bool menu);            // Scene/skin aware looping soundtrack
+    void  updateButtonFeedback(int page);    // Click sounds, no Controller edits
     int   classifyMove(const Board& board, const MoveAnim& an, bool captured);
 #endif
 #else

@@ -82,10 +82,10 @@ const int PANEL_W     = 320;   // v16: wider status panel (600..920 in a 1000px 
 // v15: five English status buttons below MOVE LOG (SAVE / LOAD / RESTART /
 // UNDO / AI). Coordinates MUST match GameController::BUTTONS.
 const int LOG_X       = PANEL_X + 20;
-const int LOG_TOP     = 466;          // y of the first MOVE LOG line
-const int LOG_LINE_H  = 24;
-const int LOG_MAX     = 6;
-struct StatusButton { int x, y, w, h; const char* label; };
+const int LOG_TOP     = 514;          // v19: compact status grid frees skill cards above
+const int LOG_LINE_H  = 17;
+const int LOG_MAX     = 5;
+// StatusButton is declared in Renderer.h because menu-button declarations use it.
 enum StatusBtnId { SB_SAVE = 0, SB_LOAD, SB_RESTART, SB_UNDO, SB_AI };
 const StatusButton STATUS_BTNS[5] = {
     { 620, 612,  68, 40, "SAVE"    }, // SAVE / LOAD / UNDO on the upper row
@@ -113,7 +113,16 @@ const StatusButton MENU_SKIN_X = { 508, 690, 162, 52, "CHRISTMAS"     };
 const StatusButton MENU_QUIT  = { 330, 800, 340, 46, "QUIT"           };
 const StatusButton MENU_PVP   = { 300, 520, 400, 88, "TWO PLAYERS"    };
 const StatusButton MENU_PVE   = { 300, 636, 400, 88, "VS COMPUTER"    };
-const StatusButton MENU_BACK  = { 380, 800, 240, 46, "BACK"           };
+const StatusButton MENU_CLASSIC = { 300, 520, 400, 88, "CLASSIC" };
+const StatusButton MENU_SKILLS  = { 300, 636, 400, 88, "SKILLS" };
+const StatusButton MENU_BACK  = { 200, 800, 270, 46, "BACK"           };
+const StatusButton MODE_BACK  = { 530, 800, 270, 46, "BACK"           };
+const StatusButton PAUSE_RESUME= { 330, 274, 340, 64, "RESUME" };
+const StatusButton PAUSE_HOME  = { 330, 590, 340, 58, "MAIN MENU" };
+const StatusButton VOL_DOWN    = { 310, 410,  64, 64, "-" };
+const StatusButton VOL_UP      = { 626, 410,  64, 64, "+" };
+const StatusButton MUSIC_MUTE  = { 330, 502, 340, 54, "MUTE MUSIC" };
+const StatusButton MUSIC_UNMUTE= { 330, 502, 340, 54, "UNMUTE MUSIC" };
 const int TEX_SIZE    = 512;   // Terrain texture size
 const int PIECE_TEX   = 384;   // Portrait texture size (96 grids x 4px)
 const int CONFETTI_N  = 36;          // Ribbons / paper bits (see make_confetti.py)
@@ -139,11 +148,31 @@ const char* ASSET_WIN_SFX = "assets/win.wav";
 // SFX indices: STEP / SWIM / RIVER / TRAP / CAPTURE / DEN
 const int SFX_STEP = 0, SFX_SWIM = 1, SFX_RIVER = 2, SFX_TRAP = 3,
           SFX_CAPTURE = 4, SFX_DEN = 5;
-const int SFX_COUNT = 6;
+const int SFX_SNOW = 6, SFX_ICE = 7;
+const int SFX_COUNT = 8;
 const char* MOVE_SFX_FILES[SFX_COUNT] = {
     "assets/sfx/step.wav", "assets/sfx/swim.wav", "assets/sfx/river.wav",
-    "assets/sfx/trap.wav", "assets/sfx/capture.wav", "assets/sfx/den.wav"
+    "assets/sfx/trap.wav", "assets/sfx/capture.wav", "assets/sfx/den.wav",
+    "assets/audio/snow_step.wav", "assets/audio/ice_glide.wav"
 };
+#endif
+
+#ifdef RENDERER_HAS_SKILLS
+// Exact display mapping of A's public windstate. No rule decisions are made here.
+const char* windLabel(winddir d) {
+    switch (d) {
+        case WIND_NORTH: return "NORTH ^";
+        case WIND_SOUTH: return "SOUTH v";
+        case WIND_WEST:  return "WEST <";
+        case WIND_EAST:  return "EAST >";
+        default:         return "CALM =";
+    }
+}
+const char* windSideLabel(windside s) {
+    if (s == WS_RED)  return "RED";
+    if (s == WS_BLUE) return "BLUE";
+    return "BOTH";
+}
 #endif
 
 #ifdef RENDERER_USE_RAYLIB
@@ -196,7 +225,7 @@ const Color M_TEXT      = {145, 96, 70,255};
 
 // 5x7 bitmap alphabet. The menu needs no external font: each set bit is one
 // deliberately square pixel, at every size from tiny hints to the title.
-const unsigned int PIXEL_GLYPHS[45][7] = {
+const unsigned int PIXEL_GLYPHS[48][7] = {
     {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
     {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
     {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
@@ -223,18 +252,22 @@ const unsigned int PIXEL_GLYPHS[45][7] = {
     { 4, 4, 4, 4, 4, 0, 4}, // 41: !
     {14,17, 1, 2, 4, 0, 4}, // 42: ?
     { 8, 4, 2, 1, 2, 4, 8}, // 43: >
-    { 0, 0, 0, 0, 0, 0, 0}  // 44: space / unsupported
+    { 0, 0, 0, 0, 0, 0, 0}, // 44: space / unsupported
+    {16,16,16,16,16,16,16}, // 45: = (calm wind)
+    { 2, 4, 8,16, 8, 4, 2}, // 46: < (west wind)
+    { 0, 0,31, 0, 0, 0, 0}  // 47: underscore / unavailable marker
 };
 
 int pixelTextWidth(const char* text, int scale) {
     const int n = (int)std::string(text ? text : "").size();
-    return n > 0 ? (n * 6 - 1) * scale : 0;
+    return n > 0 ? (n * 7 - 1) * scale : 0;
 }
 
 void pixelText(const char* text, int x, int y, int scale, Color color) {
     if (!text || scale <= 0) return;
-    for (const char* p = text; *p; ++p, x += scale * 6) {
+    for (const char* p = text; *p; ++p, x += scale * 7) {
         char c = *p;
+        const bool southArrow = (c == 'v');
         int idx = 44;
         if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
         if (c >= 'A' && c <= 'Z') idx = c - 'A';
@@ -247,11 +280,40 @@ void pixelText(const char* text, int x, int y, int scale, Color color) {
         else if (c == '!') idx = 41;
         else if (c == '?') idx = 42;
         else if (c == '>') idx = 43;
-        for (int row = 0; row < 7; ++row)
-            for (int col = 0; col < 5; ++col)
-                if (PIXEL_GLYPHS[idx][row] & (1u << (4 - col)))
+        else if (c == '=') idx = 45;
+        else if (c == '<') idx = 46;
+        else if (c == '_') idx = 47;
+        else if (c == '^') { // North arrow; no extra glyph array is needed.
+            DrawRectangle(x + 2 * scale, y, scale, 3 * scale, color);
+            DrawRectangle(x + scale, y + scale, 3 * scale, scale, color);
+            DrawRectangle(x, y + 2 * scale, 5 * scale, scale, color);
+            continue;
+        }
+        else if (southArrow) { // South arrow; keep normal "V" as a letter.
+            DrawRectangle(x + 2 * scale, y + 4 * scale, scale, 3 * scale, color);
+            DrawRectangle(x + scale, y + 5 * scale, 3 * scale, scale, color);
+            DrawRectangle(x, y + 4 * scale, 5 * scale, scale, color);
+            continue;
+        }
+        else if (c == '%') {
+            // Compact percent sign; glyphs above remain fixed at 5x7 pixels.
+            DrawRectangle(x + scale, y, scale, scale, color);
+            for (int i = 0; i < 5; ++i)
+                DrawRectangle(x + (4 - i) * scale, y + (i + 1) * scale,
+                              scale, scale, color);
+            DrawRectangle(x + 3 * scale, y + 6 * scale, scale, scale, color);
+            continue;
+        }
+        for (int row = 0; row < 7; ++row) {
+            for (int col = 0; col < 5; ++col) {
+                if (PIXEL_GLYPHS[idx][row] & (1u << (4 - col))) {
+                    // A complete second pixel column/row makes strokes solid and
+                    // bold. Integer coordinates keep the pixel grid perfectly crisp.
                     DrawRectangle(x + col * scale, y + row * scale,
-                                  scale, scale, color);
+                                  scale + 1, scale + 1, color);
+                }
+            }
+        }
     }
 }
 
@@ -281,6 +343,19 @@ void menuPaw(int x, int y, int s, Color c) {
     DrawRectangle(x + 3 * s, y - s, 2 * s, 3 * s, c);
     DrawRectangle(x - 3 * s, y + 2 * s, 6 * s, 3 * s, c);
     DrawRectangle(x - 2 * s, y + s, 4 * s, 4 * s, c);
+}
+
+void menuNote(int x, int y, int s, Color c, bool pair) {
+    // Tiny pixel quavers; a visual rhythm without moving any interactive target.
+    DrawRectangle(x, y, 2 * s, 10 * s, c);
+    DrawRectangle(x + 2 * s, y, 5 * s, 2 * s, c);
+    DrawRectangle(x + 5 * s, y + 2 * s, 2 * s, 4 * s, c);
+    DrawRectangle(x - 3 * s, y + 8 * s, 5 * s, 4 * s, c);
+    if (pair) {
+        DrawRectangle(x + 9 * s, y + 2 * s, 2 * s, 10 * s, c);
+        DrawRectangle(x + 2 * s, y + 2 * s, 7 * s, 2 * s, c);
+        DrawRectangle(x + 6 * s, y + 10 * s, 5 * s, 4 * s, c);
+    }
 }
 #endif
 
@@ -353,16 +428,23 @@ const int renderer::SHOP_H;
 // ============================================================
 renderer::renderer()
     : inited_(false), xmasOn_(false), shopPoints_(0), shopUnlocked_(false),
-      shopSkinOn_(false), aiMode_(false), canUndo_(false),
+      shopSkinOn_(false), aiMode_(false), canUndo_(false), skillMode_(false),
+      skillArmed_(-1),
+#ifdef RENDERER_VISUAL_TEST
+      visualShotPath_{0},
+#endif
       hasSelection_(false), selX_(-1), selY_(-1),
       mouseX_(-1), mouseY_(-1)
 #ifdef RENDERER_USE_RAYLIB
     , grassOK_(false), waterOK_(false), woodOK_(false), throneOK_(false)
-    , snowOK_(false), iceOK_(false), hatOK_(false)
+    , snowOK_(false), iceOK_(false), hatOK_(false), pauseFrameOK_(false)
+    , buttonHover_(-1), buttonHeld_(-1), lastMouseX_(-1), lastMouseY_(-1)
     , snapReady_(false)
     , overT0_(0.0), wasOver_(false)
 #ifdef RENDERER_AUDIO_ON
-    , audioOK_(false), sfxOK_(false)
+    , audioOK_(false), sfxOK_(false), clickOK_(false), backOK_(false)
+    , musicMuted_(false), pointerWasDown_(false), displayedPage_(-1)
+    , musicVolume_(70), musicTrack_(-1)
 #endif
 #endif
 #ifndef RENDERER_USE_RAYLIB
@@ -371,8 +453,10 @@ renderer::renderer()
 {
 #ifdef RENDERER_USE_RAYLIB
     for (int i = 0; i < 8; ++i) pieceOK_[i] = false;
+    for (int i = 0; i < 2; ++i) buttonOK_[i] = false;
 #ifdef RENDERER_AUDIO_ON
     for (int i = 0; i < SFX_COUNT; ++i) moveSfxOK_[i] = false;
+    for (int i = 0; i < 4; ++i) musicOK_[i] = false;
 #endif
 #endif
 }
@@ -414,6 +498,13 @@ void renderer::loadTextures() {
     if (hatOK_) SetTextureFilter(texHat_, TEXTURE_FILTER_POINT);
 
     // The menu reuses the original animal portraits above (no extra textures).
+    const char* buttonFiles[2] = { "assets/audio/button_normal.png",
+                                   "assets/audio/button_xmas.png" };
+    for (int i = 0; i < 2; ++i) {
+        texButton_[i] = LoadTexture(buttonFiles[i]);
+        buttonOK_[i] = (texButton_[i].id != 0);
+        if (buttonOK_[i]) SetTextureFilter(texButton_[i], TEXTURE_FILTER_POINT);
+    }
 }
 
 void renderer::unloadTextures() {
@@ -430,6 +521,10 @@ void renderer::unloadTextures() {
     }
     grassOK_ = waterOK_ = woodOK_ = throneOK_ = false;
     snowOK_ = iceOK_ = hatOK_ = false;
+    for (int i = 0; i < 2; ++i) {
+        if (buttonOK_[i]) UnloadTexture(texButton_[i]);
+        buttonOK_[i] = false;
+    }
 }
 #endif
 
@@ -438,6 +533,9 @@ void renderer::init() {
 #ifdef RENDERER_USE_RAYLIB
     InitWindow(WINDOW_W, WINDOW_H, "Jungle Chess - View (Renderer)");
     SetTargetFPS(60);
+    pauseFrame_ = LoadRenderTexture(WINDOW_W, WINDOW_H);
+    pauseFrameOK_ = pauseFrame_.id != 0 && pauseFrame_.texture.id != 0;
+    if (pauseFrameOK_) SetTextureFilter(pauseFrame_.texture, TEXTURE_FILTER_POINT);
     loadTextures();
 #ifdef RENDERER_AUDIO_ON
     InitAudioDevice();            // audio init lives in init() (checklist item 5)
@@ -449,6 +547,21 @@ void renderer::init() {
             moveSfx_[i] = LoadSound(MOVE_SFX_FILES[i]);
             moveSfxOK_[i] = (moveSfx_[i].frameCount > 0);
         }
+        clickSfx_ = LoadSound("assets/audio/ui_click.wav");
+        backSfx_  = LoadSound("assets/audio/ui_back.wav");
+        clickOK_ = clickSfx_.frameCount > 0;
+        backOK_  = backSfx_.frameCount > 0;
+        const char* tracks[4] = { "assets/audio/menu_spring.wav", "assets/audio/game_spring.wav",
+                                  "assets/audio/menu_xmas.wav", "assets/audio/game_xmas.wav" };
+        for (int i = 0; i < 4; ++i) {
+            musicTracks_[i] = LoadMusicStream(tracks[i]);
+            musicOK_[i] = musicTracks_[i].frameCount > 0;
+            if (musicOK_[i]) {
+                musicTracks_[i].looping = true;
+                SetMusicVolume(musicTracks_[i],
+                    musicVolume_ * (i % 2 ? 0.0030f : 0.0035f));
+            }
+        }
     }
 #endif
 #endif
@@ -459,8 +572,20 @@ void renderer::shutdown() {
     if (!inited_) return;
 #ifdef RENDERER_USE_RAYLIB
     unloadTextures();             // must precede CloseWindow (GL context dies after)
+    if (pauseFrameOK_) UnloadRenderTexture(pauseFrame_);
+    pauseFrameOK_ = false;
 #ifdef RENDERER_AUDIO_ON
     if (sfxOK_)  UnloadSound(winSfx_);   // Must precede CloseAudioDevice
+    if (clickOK_) UnloadSound(clickSfx_);
+    if (backOK_) UnloadSound(backSfx_);
+    if (musicTrack_ >= 0 && musicTrack_ < 4 && musicOK_[musicTrack_])
+        StopMusicStream(musicTracks_[musicTrack_]);
+    for (int i = 0; i < 4; ++i) {
+        if (musicOK_[i]) UnloadMusicStream(musicTracks_[i]);
+        musicOK_[i] = false;
+    }
+    musicTrack_ = -1;
+    clickOK_ = backOK_ = false;
     for (int i = 0; i < SFX_COUNT; ++i)
         if (moveSfxOK_[i]) UnloadSound(moveSfx_[i]);
     if (audioOK_) CloseAudioDevice();
@@ -519,7 +644,20 @@ bool renderer::hitMenuSkinXmas(int px, int py)  { return inButton(MENU_SKIN_X, p
 bool renderer::hitMenuQuit(int px, int py)      { return inButton(MENU_QUIT, px, py); }
 bool renderer::hitMenuPvp(int px, int py)       { return inButton(MENU_PVP, px, py); }
 bool renderer::hitMenuPve(int px, int py)       { return inButton(MENU_PVE, px, py); }
-bool renderer::hitMenuBack(int px, int py)      { return inButton(MENU_BACK, px, py); }
+bool renderer::hitMenuBack(int px, int py)      { return hitModeBack(px, py) || hitRuleBack(px, py); }
+bool renderer::hitRuleClassic(int px, int py)   { return inButton(MENU_CLASSIC, px, py); }
+bool renderer::hitRuleSkills(int px, int py)    { return inButton(MENU_SKILLS, px, py); }
+bool renderer::hitRuleBack(int px, int py)      { return inButton(MENU_BACK, px, py); }
+bool renderer::hitModeBack(int px, int py)      { return inButton(MODE_BACK, px, py); }
+void renderer::setskillmode(bool on) {
+    skillMode_ = on;
+    if (!on) skillArmed_ = -1;
+}
+bool renderer::hitPauseResume(int px, int py)   { return inButton(PAUSE_RESUME, px, py); }
+bool renderer::hitPauseHome(int px, int py)     { return inButton(PAUSE_HOME, px, py); }
+bool renderer::hitVolumeDown(int px, int py)    { return inButton(VOL_DOWN, px, py); }
+bool renderer::hitVolumeUp(int px, int py)      { return inButton(VOL_UP, px, py); }
+bool renderer::hitMusicMute(int px, int py)     { return inButton(MUSIC_MUTE, px, py); }
 
 void renderer::setSelection(int x, int y,
                             const std::vector<std::pair<int, int> >& legalTargets) {
@@ -535,6 +673,136 @@ void renderer::clearSelection() {
     capTargets_.clear();
 }
 void renderer::setMousePos(int px, int py) { mouseX_ = px; mouseY_ = py; }
+
+// Input stays in the Controller; the View only responds to its own button visuals.
+void renderer::playButtonSound(bool back) {
+#ifdef RENDERER_AUDIO_ON
+    if (audioOK_) {
+        if (back && backOK_) PlaySound(backSfx_);
+        else if (!back && clickOK_) PlaySound(clickSfx_);
+    }
+#else
+    (void)back;
+#endif
+}
+
+void renderer::toggleMusic() {
+#ifdef RENDERER_AUDIO_ON
+    musicMuted_ = !musicMuted_;
+    if (musicTrack_ < 0 || musicTrack_ >= 4 || !musicOK_[musicTrack_]) return;
+    if (musicMuted_) PauseMusicStream(musicTracks_[musicTrack_]);
+    else ResumeMusicStream(musicTracks_[musicTrack_]);
+#endif
+}
+
+void renderer::adjustMusicVolume(int step) {
+#ifdef RENDERER_AUDIO_ON
+    if (step > 0 && musicMuted_) toggleMusic(); // Raising volume audibly restores music.
+    musicVolume_ += step * 10;
+    if (musicVolume_ < 0) musicVolume_ = 0;
+    if (musicVolume_ > 100) musicVolume_ = 100;
+    for (int i = 0; i < 4; ++i) if (musicOK_[i])
+        SetMusicVolume(musicTracks_[i], musicVolume_ * (i % 2 ? 0.0030f : 0.0035f));
+#else
+    (void)step;
+#endif
+}
+
+int renderer::musicVolume() const {
+#ifdef RENDERER_AUDIO_ON
+    return musicMuted_ ? 0 : musicVolume_;
+#else
+    return 0;
+#endif
+}
+
+bool renderer::musicMuted() const {
+#ifdef RENDERER_AUDIO_ON
+    return musicMuted_;
+#else
+    return true;
+#endif
+}
+
+#ifdef RENDERER_AUDIO_ON
+void renderer::updateMusic(bool menu) {
+    if (!audioOK_) return;
+    const int id = (menu ? 0 : 1) + (shopSkinOn_ ? 2 : 0);
+    // Remember the actual track, not just menu/game: switching skins in the same
+    // scene must stop the old stream before starting the replacement.
+    if (musicTrack_ != id) {
+        if (musicTrack_ >= 0 && musicTrack_ < 4 && musicOK_[musicTrack_])
+            StopMusicStream(musicTracks_[musicTrack_]);
+        musicTrack_ = musicOK_[id] ? id : -1;
+    }
+    if (musicTrack_ < 0) return;
+    Music& track = musicTracks_[musicTrack_];
+    SetMusicVolume(track, musicVolume_ * (musicTrack_ % 2 ? 0.0030f : 0.0035f));
+    if (musicMuted_) {
+        if (IsMusicStreamPlaying(track)) PauseMusicStream(track);
+    } else {
+        if (!IsMusicStreamPlaying(track)) PlayMusicStream(track);
+        else ResumeMusicStream(track); // no-op when already playing
+        UpdateMusicStream(track);
+    }
+}
+#endif
+
+#ifdef RENDERER_AUDIO_ON
+void renderer::updateButtonFeedback(int page) {
+    const bool down = IsMouseButtonDown(MOUSE_LEFT_BUTTON);
+    const bool click = down && !pointerWasDown_ && displayedPage_ == page;
+    pointerWasDown_ = down;
+    displayedPage_ = page;
+    if (IsKeyPressed(KEY_M)) toggleMusic(); // Independent of Controller hotkeys.
+    if (!click) return;
+    bool button = false;
+    if (page == -1) {
+        for (int i = 0; i < 5; ++i) button = button || inButton(STATUS_BTNS[i], mouseX_, mouseY_);
+        button = button || hitRedeemButton(mouseX_, mouseY_) || hitSkinButton(mouseX_, mouseY_);
+    } else if (page == MENU_TITLE) {
+        button = hitMenuStart(mouseX_, mouseY_) || hitMenuSkinNormal(mouseX_, mouseY_)
+              || hitMenuSkinXmas(mouseX_, mouseY_) || hitMenuQuit(mouseX_, mouseY_);
+    } else if (page == MENU_RULE) {
+        button = hitRuleClassic(mouseX_, mouseY_) || hitRuleSkills(mouseX_, mouseY_)
+              || hitRuleBack(mouseX_, mouseY_);
+    } else if (page == MENU_MODE) {
+        button = hitMenuPvp(mouseX_, mouseY_) || hitMenuPve(mouseX_, mouseY_)
+              || hitModeBack(mouseX_, mouseY_);
+    } else if (page == MENU_PAUSE) {
+        button = hitPauseResume(mouseX_, mouseY_) || hitPauseHome(mouseX_, mouseY_)
+              || hitVolumeDown(mouseX_, mouseY_) || hitVolumeUp(mouseX_, mouseY_)
+              || hitMusicMute(mouseX_, mouseY_);
+    }
+    if (!button) return;
+    const bool back = hitRuleBack(mouseX_, mouseY_) || hitModeBack(mouseX_, mouseY_)
+                   || hitPauseHome(mouseX_, mouseY_) || hitMenuQuit(mouseX_, mouseY_);
+    playButtonSound(back);
+}
+#endif
+
+#ifdef RENDERER_USE_RAYLIB
+void renderer::drawButtonSkin(int x, int y, int w, int h, bool pressed, bool xmas) {
+    const int k = xmas ? 1 : 0;
+    if (!buttonOK_[k]) return;
+    const int dx = pressed ? 2 : 0, dy = pressed ? 2 : 0;
+    const Texture2D& t = texButton_[k];
+    for (int row = 0; row < 3; ++row) for (int col = 0; col < 3; ++col) {
+        const int sw = col == 1 ? t.width - 32 : 16;
+        const int sh = row == 1 ? t.height - 32 : 16;
+        const int dw = col == 1 ? w - 16 : 8;
+        const int dh = row == 1 ? h - 16 : 8;
+        if (dw <= 0 || dh <= 0) continue;
+        Rectangle src = { (float)(col == 0 ? 0 : (col == 1 ? 16 : t.width - 16)),
+                          (float)(row == 0 ? 0 : (row == 1 ? 16 : t.height - 16)),
+                          (float)sw, (float)sh };
+        Rectangle dst = { (float)(x + dx + (col == 0 ? 0 : (col == 1 ? 8 : w - 8))),
+                          (float)(y + dy + (row == 0 ? 0 : (row == 1 ? 8 : h - 8))),
+                          (float)dw, (float)dh };
+        DrawTexturePro(t, src, dst, Vector2{0,0}, 0, C_WHITE);
+    }
+}
+#endif
 
 // [Compat] Controller v3 pushes its own UI state once per frame. Reuse the
 // View's selection state so the selected piece still highlights, and keep the
@@ -560,6 +828,18 @@ void renderer::setshopinfo(int points, bool unlocked, bool equipped) {
     shopSkinOn_   = equipped;
     xmasOn_       = equipped;   // reuse the existing presentation switch
 }
+
+// v19: this is a display hand-off, not an input handler. In particular, do not
+// call game.useskill() here: casting and its validation belong to C / Model.
+void renderer::setskillarmed(int id) {
+    skillArmed_ = (id == 1 || id == 2) ? id : -1;
+}
+
+#ifdef RENDERER_VISUAL_TEST
+void renderer::setWindPreviewStyle(int style) {
+    (void)style; // Final View uses the selected sparse white-wisp style.
+}
+#endif
 
 void renderer::setCaptureTargets(const std::vector<std::pair<int, int> >& capTargets) {
     capTargets_ = capTargets;     // display copy only, no rules, no Model writes
@@ -871,12 +1151,20 @@ int renderer::classifyMove(const Board& board, const MoveAnim& an, bool captured
 }
 
 void renderer::playMoveSfx(int idx) {
+    // Christmas terrain has its own sounds; capture / trap / den are shared.
+    if (xmasOn_) {
+        if (idx == SFX_STEP) idx = SFX_SNOW;
+        else if (idx == SFX_SWIM || idx == SFX_RIVER) idx = SFX_ICE;
+    }
     if (!audioOK_ || idx < 0 || idx >= SFX_COUNT || !moveSfxOK_[idx]) return;
     PlaySound(moveSfx_[idx]);
 }
 #endif
 
 void renderer::detectMoves(const Board& board, const std::vector<PieceSnap>& cur) {
+#ifndef RENDERER_AUDIO_ON
+    (void)board; // Only sound classification reads terrain.
+#endif
     if (!snapReady_) { prevSnap_ = cur; snapReady_ = true; return; }
 
     // Too many differences (load / new game): skip the glide, avoid chaos
@@ -894,7 +1182,9 @@ void renderer::detectMoves(const Board& board, const std::vector<PieceSnap>& cur
 
     // One piece per rank per side, so (rank, side) is a unique identity key.
     // A shrinking snapshot means a piece was captured this frame.
+#ifdef RENDERER_AUDIO_ON
     const bool captured = cur.size() < prevSnap_.size();
+#endif
     for (std::size_t i = 0; i < cur.size(); ++i) {
         for (std::size_t j = 0; j < prevSnap_.size(); ++j) {
             const PieceSnap& a = prevSnap_[j];
@@ -1262,13 +1552,17 @@ void renderer::drawStatusButtons() {
         Color fill = (i == SB_RESTART) ? C_GOLD : (active ? C_BLUE : C_HEAD);
         DrawRectangleRounded(r, 0.28f, 8,
                              Fade(fill, disabled ? 0.28f : (hover ? 0.92f : 0.62f)));
+        drawButtonSkin(b.x, b.y, b.w, b.h,
+                       hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON), shopSkinOn_);
+        if (disabled) DrawRectangle(b.x, b.y, b.w, b.h, Fade(C_CARD,.50f));
+        else if (active) DrawRectangle(b.x, b.y, b.w, b.h, Fade(C_BLUE,.20f));
         DrawRectangleRoundedLines(r, 0.28f, 8,
                                   Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.95f : 0.72f)));
 
-        const int fs = (b.w > 100) ? 17 : 14;
-        const int tw = MeasureText(b.label, fs);
-        DrawText(b.label, b.x + (b.w - tw) / 2, b.y + (b.h - fs) / 2, fs,
-                 disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
+        const int pressOffset = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON) ? 2 : 0;
+        pixelTextCenter(b.label, b.x + b.w / 2,
+                        b.y + (b.h - 14) / 2 + pressOffset, 2,
+                        disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
 
         // Small circular arrow hints on both sides of RESTART
         if (i == SB_RESTART) {
@@ -1336,18 +1630,19 @@ void renderer::drawShopBar() {
         const bool hover    = inButton(b, mouseX_, mouseY_);
         const bool disabled = (i == 0) ? (shopUnlocked_ || shopPoints_ < SHOP_COST)
                                        : !shopUnlocked_;
-        const char* label = (i == 1 && shopUnlocked_)
-                          ? (shopSkinOn_ ? "SKIN OFF" : "SKIN ON") : b.label;
+        const std::string caption = (i == 1 && shopUnlocked_)
+                                  ? (shopSkinOn_ ? "SKIN OFF" : "SKIN ON") : b.label;
         Rectangle r = { (float)b.x, (float)b.y, (float)b.w, (float)b.h };
         const Color fill = (i == 0) ? C_GOLD : (cold ? C_BLUE : C_HEAD);
-        DrawRectangleRounded(r, 0.28f, 8,
-                             Fade(fill, disabled ? 0.28f : (hover ? 0.92f : 0.68f)));
+        drawButtonSkin(b.x, b.y, b.w, b.h,
+                       !disabled && hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON), shopSkinOn_);
+        if (disabled) DrawRectangle(b.x, b.y, b.w, b.h, Fade(C_CARD,.60f));
+        else if (hover) DrawRectangle(b.x, b.y, b.w, b.h, Fade(C_WHITE,.13f));
         DrawRectangleRoundedLines(r, 0.28f, 8,
-                                  Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.95f : 0.72f)));
-        const int fs = 14;
-        const int tw = MeasureText(label, fs);
-        DrawText(label, b.x + (b.w - tw) / 2, b.y + (b.h - fs) / 2, fs,
-                 disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
+                                  Fade(C_WHITE, disabled ? 0.35f : 0.72f));
+        pixelTextCenter(caption.c_str(), b.x + b.w / 2,
+                        b.y + (b.h - 14) / 2, 2,
+                        disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
     }
 
     // A few faint snow dots when equipped (decoration only, no animation state)
@@ -1356,6 +1651,230 @@ void renderer::drawShopBar() {
             DrawCircle(SHOP_X + 40 + (i * 83) % 880,
                        SHOP_Y + 12 + (i * 37) % 120, 2.0f,
                        Fade(C_WHITE, 0.80f));
+    }
+}
+#endif
+
+// ============================================================
+//  v19 skill visualization: read-only effects and status card
+// ============================================================
+#ifdef RENDERER_USE_RAYLIB
+// A soft current over the river. The paths follow the Model's direction,
+// stay behind the pieces and never participate in movement or input.
+void renderer::drawWindEffect(const Game& game) {
+    if (!skillMode_) return;
+#ifdef RENDERER_HAS_SKILLS
+    const windstate& wind = game.getskill().getwind();
+    if (wind.dir_ == WIND_CALM) return;
+    const Board& b = game.getboard();
+    const float time = static_cast<float>(GetTime());
+    const float dx = wind.dir_ == WIND_EAST ? 1.0f
+                   : wind.dir_ == WIND_WEST ? -1.0f : 0.0f;
+    const float dy = wind.dir_ == WIND_SOUTH ? 1.0f
+                   : wind.dir_ == WIND_NORTH ? -1.0f : 0.0f;
+    const float nx = -dy, ny = dx;
+    const int style = 2; // Chosen white-wisp style; no droplets or arrowheads.
+    // Long, sparse wisps with layered translucent white strokes.
+    const int laneCount = style == 1 ? 2 : 3;
+    const float length = 46.0f;
+    const float travel = 76.0f;
+    const float alpha = 0.68f;
+    const Color white = {255,255,252,255};
+
+    // Whole-river strokes cross cell seams instead of resetting as little
+    // droplets in each square. No arrowheads, dots or particle sprites.
+    for (int y = 3; y <= 5; ++y) {
+        for (int lane = 0; lane < laneCount; ++lane) {
+            const int crossLane = lane - laneCount / 2;
+            const float seed = static_cast<float>(lane * 23 + y * 17);
+            const float phase = std::fmod(time * 30.0f + seed, travel) - travel * 0.5f;
+            const float cross = crossLane * 17.0f
+                              + std::sin(time * 1.1f + seed) * 2.0f;
+            // Every river stroke shares a lane. Choose its centre in a water cell
+            // so all four cardinal directions retain a visible, continuous trail.
+            const float cx = dx != 0.0f ? BOARD_X + (dx > 0 ? 4.0f : 2.0f) * CELL
+                                        : BOARD_X + (crossLane == 0 ? 1.5f : 4.5f) * CELL;
+            const float cy = BOARD_Y + (y + 0.5f) * CELL;
+            const float ox = dx != 0.0f ? 0.0f : cross;
+            const float oy = dx != 0.0f ? cross : 0.0f;
+            const float bend = 2.6f;
+            for (int layer = 2; layer >= 0; --layer) {
+                const float width = layer == 2 ? 7.0f : layer == 1 ? 3.4f : 1.25f;
+                const float opacity = layer == 2 ? 0.095f : layer == 1 ? 0.23f : alpha;
+                for (int seg = 0; seg < 10; ++seg) {
+                    const float t0 = static_cast<float>(seg) / 10.0f;
+                    const float t1 = static_cast<float>(seg + 1) / 10.0f;
+                    const float u0 = phase + (t0 - 0.5f) * length;
+                    const float u1 = phase + (t1 - 0.5f) * length;
+                    const float w0 = std::sin(t0 * 3.14159265f) * bend;
+                    const float w1 = std::sin(t1 * 3.14159265f) * bend;
+                    Vector2 a = {cx + dx * u0 + nx * (ox + w0),
+                                 cy + dy * u0 + ny * (oy + w0)};
+                    Vector2 z = {cx + dx * u1 + nx * (ox + w1),
+                                 cy + dy * u1 + ny * (oy + w1)};
+                    // Only draw over water; land and the badge stay clean.
+                    const int gx0 = static_cast<int>((a.x - BOARD_X) / CELL);
+                    const int gy0 = static_cast<int>((a.y - BOARD_Y) / CELL);
+                    const int gx1 = static_cast<int>((z.x - BOARD_X) / CELL);
+                    const int gy1 = static_cast<int>((z.y - BOARD_Y) / CELL);
+                    if (gx0 < 0 || gx0 >= COLS || gy0 < 0 || gy0 >= ROWS ||
+                        gx1 < 0 || gx1 >= COLS || gy1 < 0 || gy1 >= ROWS ||
+                        !b.iswater(gx0, gy0) || !b.iswater(gx1, gy1)) continue;
+                    const float fade = std::sin(t0 * 3.14159265f);
+                    DrawLineEx(a, z, width, Fade(white, opacity * fade));
+                }
+            }
+        }
+    }
+    // One quiet compass badge, not a dense overlay across the whole board.
+    const float bx = BOARD_X + COLS * CELL * 0.5f;
+    const float by = BOARD_Y + 4 * CELL - 15;
+    const std::string label = std::string("WIND ") + windLabel(wind.dir_);
+    const int tw = pixelTextWidth(label.c_str(), 1);
+    Rectangle badge = {bx - tw * 0.5f - 12, by - 8, tw + 24.0f, 28.0f};
+    DrawRectangleRounded(badge, 0.25f, 6, Fade(Color{69,129,150,255}, 0.80f));
+    DrawRectangleRoundedLines(badge, 0.25f, 6, Fade(white, 0.70f));
+    pixelTextCenter(label.c_str(), static_cast<int>(bx), static_cast<int>(by), 1, C_WHITE);
+#else
+    (void)game;
+#endif
+}
+
+// A transparent dome surrounding the animal, with a bright rim and a small
+// shield crest. It deliberately sits above the portrait rather than in a corner.
+void renderer::drawShieldShell(int cx, int cy, float scale) {
+    const float k = scale > 0.1f ? scale : 1.0f;
+    const float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(GetTime() * 2.6));
+    const float r = (31.5f + pulse * 0.8f) * k;
+    const Color rim = {238,184,59,255};
+    const Color light = {255,238,155,255};
+    DrawCircle(cx, cy + 1, r + 3.0f * k, Fade(Color{153,110,35,255}, 0.14f));
+    DrawCircle(cx, cy, r, Fade(Color{255,213,87,255}, 0.17f + pulse * 0.055f));
+    DrawRing(Vector2{(float)cx, (float)cy}, r - 2.6f * k, r, 0, 360, 64,
+             Fade(rim, 0.86f));
+    DrawRing(Vector2{(float)cx, (float)cy}, r + 1.0f * k, r + 2.1f * k,
+             0, 360, 64, Fade(light, 0.76f));
+    DrawRing(Vector2{(float)cx, (float)cy}, r - 1.0f * k, r + 0.3f * k,
+             205, 308, 28, Fade(Color{255,252,218,255}, 0.96f));
+    DrawRing(Vector2{(float)cx, (float)cy}, r - 4.2f * k, r - 2.7f * k,
+             218, 267, 18, Fade(C_WHITE, 0.56f));
+    // A few square glints keep the dome in the same pixel-art language.
+    DrawRectangle(static_cast<int>(cx - 22 * k), static_cast<int>(cy - 23 * k),
+                  3, 3, Fade(C_WHITE, 0.90f));
+    DrawRectangle(static_cast<int>(cx + 19 * k), static_cast<int>(cy - 16 * k),
+                  2, 4, Fade(light, 0.90f));
+    const int sx = cx + static_cast<int>(23 * k), sy = cy - static_cast<int>(24 * k);
+    DrawRectangle(sx - 7, sy - 6, 14, 11, Fade(rim, 0.96f));
+    DrawRectangle(sx - 5, sy + 5, 10, 3, Fade(rim, 0.96f));
+    DrawRectangle(sx - 3, sy + 8, 6, 3, Fade(rim, 0.96f));
+    DrawRectangle(sx - 1, sy + 11, 2, 2, Fade(rim, 0.96f));
+    DrawRectangle(sx - 4, sy - 3, 8, 7, light);
+    DrawRectangle(sx - 2, sy + 4, 4, 3, light);
+    DrawRectangle(sx - 2, sy - 2, 2, 4, Fade(C_WHITE, 0.90f));
+}
+
+void renderer::drawSkillOverlay(const Game& game) {
+    if (!skillMode_) return;
+    const Board& b = game.getboard();
+    const float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(GetTime() * 5.0));
+    for (int y = 0; y < ROWS; ++y) {
+        for (int x = 0; x < COLS; ++x) {
+            const piece* p = b.pieceat(x, y);
+            if (!p || !p->isalive()) continue;
+            bool shield = false;
+            int bonus = 0;
+#ifdef RENDERER_HAS_SKILLS
+            const skill& sk = game.getskill();
+            shield = sk.immune(*p);
+            bonus = sk.bonus(*p);
+#endif
+            int px, py;
+            cellToPixel(x, y, px, py);
+            const int cy = (hasSelection_ && selX_ == x && selY_ == y)
+                         ? py + CELL / 2 - static_cast<int>(liftOffset()) : py + CELL / 2;
+            if (shield) drawShieldShell(px + CELL / 2, cy,
+                                        hasSelection_ && selX_ == x && selY_ == y ? 1.12f : 1.0f);
+            if (bonus > 0) {
+                const std::string text = "+" + std::to_string(bonus);
+                const int bw = pixelTextWidth(text.c_str(), 1) + 8;
+                const int bx = px + CELL - 14 - bw, by = cy - 34;
+                DrawRectangle(bx + 1, by + 2, bw, 16, Fade(C_SHADOW, 0.36f));
+                DrawRectangle(bx, by, bw, 16, C_CARD);
+                DrawRectangle(bx + 2, by + 2, bw - 4, 12, Color{238,190,109,255});
+                pixelTextCenter(text.c_str(), bx + bw / 2, by + 4, 1, C_TEXT);
+            }
+            if (skillArmed_ > 0 && p->getside() == game.getcurrentside()) {
+                const Color aim = (skillArmed_ == 1) ? Color{221,184,105,255}
+                                                    : Color{213,137,101,255};
+                Rectangle ring = { (float)(px + 3), (float)(py + 3),
+                                   (float)(CELL - 6), (float)(CELL - 6) };
+                DrawRectangleLinesEx(ring, 2.0f, Fade(aim, 0.48f + pulse * 0.34f));
+                // A small centre dot distinguishes skill aiming from normal selection.
+                DrawCircle(px + CELL / 2, py + CELL - 8, 2.0f, aim);
+            }
+        }
+    }
+}
+
+void renderer::drawSkillStatus(const Game& game) {
+    const int x = PANEL_X + 18, y = BOARD_Y + 148, w = PANEL_W - 36;
+    const Color lab = {146,137,125,255};
+    if (!skillMode_) {
+        Rectangle card = { (float)x, (float)y, (float)w, 139.0f };
+        DrawRectangleRounded(card, 0.06f, 6, Color{250,247,239,255});
+        DrawRectangleRoundedLines(card, 0.06f, 6, C_LINE);
+        pixelTextCenter("CLASSIC RULES", x + w / 2, y + 29, 2, C_TEXT);
+        pixelTextCenter("STANDARD JUNGLE CHESS", x + w / 2, y + 62, 1, lab);
+        pixelTextCenter("NO SKILLS OR WIND EFFECTS", x + w / 2, y + 85, 1, lab);
+        pixelTextCenter("BACK TO RULE PICKER NEXT GAME", x + w / 2, y + 116, 1, lab);
+        return;
+    }
+    const Color edge = {224,211,184,255};
+    const Color fill = {251,247,234,255};
+    Rectangle card = { (float)x, (float)y, (float)w, 139.0f };
+    DrawRectangleRounded(card, 0.06f, 6, fill);
+    DrawRectangleRoundedLines(card, 0.06f, 6, edge);
+    pixelText("SKILLS LEFT", x + 10, y + 9, 1, lab);
+    pixelText("1 SHIELD / 2 POWER", x + 10, y + 22, 1, C_TEXT);
+
+    const int cy = y + 51;
+    DrawRectangle(x + 92, cy - 8, 1, 27, edge);
+    pixelText("R", x + 13, cy, 2, Color{174,112,102,255});
+    pixelText("B", x + 167, cy, 2, Color{101,145,173,255});
+#ifdef RENDERER_HAS_SKILLS
+    const std::string ur = std::to_string(game.usesleft(RED));
+    const std::string ub = std::to_string(game.usesleft(BLUE));
+    pixelText(ur.c_str(), x + 42, cy - 1, 3, C_TEXT);
+    pixelText(ub.c_str(), x + 196, cy - 1, 3, C_TEXT);
+    for (int i = 0; i < 3; ++i) {
+        DrawRectangle(x + 70 + i * 9, cy + 3, 5, 12,
+                      i < game.usesleft(RED) ? C_RED : C_LINE);
+        DrawRectangle(x + 224 + i * 9, cy + 3, 5, 12,
+                      i < game.usesleft(BLUE) ? C_BLUE : C_LINE);
+    }
+    const windstate& wind = game.getskill().getwind();
+    const std::string wl = windLabel(wind.dir_);
+    pixelText(wl.c_str(), x + 11, y + 85, 1, C_TEXT);
+    const Color fav = wind.favor_ == WS_RED ? C_RED
+                    : wind.favor_ == WS_BLUE ? C_BLUE : C_GOLD;
+    pixelText(windSideLabel(wind.favor_), x + 131, y + 85, 1, fav);
+    const std::string turns = std::to_string(wind.turnsleft_) + " TURNS";
+    pixelText(turns.c_str(), x + 205, y + 85, 1, C_TEXT);
+#else
+    pixelText("_", x + 46, cy - 1, 3, C_MUTED);
+    pixelText("_", x + 200, cy - 1, 3, C_MUTED);
+    pixelText("SKILL DATA NOT AVAILABLE", x + 11, y + 85, 1, C_MUTED);
+#endif
+    if (skillArmed_ > 0 && skillMode_) {
+        const bool shield = (skillArmed_ == 1);
+        Rectangle aim = { (float)(x + 6), (float)(y + 106),
+                          (float)(w - 12), 27.0f };
+        DrawRectangleRounded(aim, 0.15f, 5,
+                             shield ? Color{246,230,185,255} : Color{246,216,190,255});
+        const char* prompt = shield ? "SHIELD: PICK YOUR PIECE" : "POWER: PICK YOUR PIECE";
+        pixelTextCenter(prompt, x + w / 2, y + 113, 1, C_TEXT);
+    } else {
+        pixelTextCenter("1 SHIELD / 2 POWER +2", x + w / 2, y + 116, 1, lab);
     }
 }
 #endif
@@ -1387,32 +1906,31 @@ void renderer::drawUI(const Game& game, int stepCount) {
 
     DrawText("JUNGLE CHESS", PANEL_X + 24, BOARD_Y + 22, 20, C_TEXT);
     DrawRectangle(PANEL_X + 20, BOARD_Y + 70, PANEL_W - 40, 2, C_LINE);
-    DrawText("TURN", PANEL_X + 20, BOARD_Y + 88, 18, C_MUTED);
-    // Turn dot follows getcurrentside(), same colour as the TURN text
-    DrawCircle(PANEL_X + 30, BOARD_Y + 124, 9,
+    DrawText("TURN", PANEL_X + 20, BOARD_Y + 85, 13, C_MUTED);
+    DrawCircle(PANEL_X + 27, BOARD_Y + 112, 6,
                (game.getcurrentside() == RED) ? C_RED : C_BLUE);
-    DrawCircleLines(PANEL_X + 30, BOARD_Y + 124, 9, Fade(C_WHITE, 0.85f));
-    DrawText(turn.c_str(), PANEL_X + 48, BOARD_Y + 116, 18,
+    DrawCircleLines(PANEL_X + 27, BOARD_Y + 112, 6, Fade(C_WHITE, 0.85f));
+    DrawText(turn.c_str(), PANEL_X + 40, BOARD_Y + 103, 16,
              (game.getcurrentside() == RED) ? Color{170,116,112,255}
                                             : Color{104,140,164,255});
-    DrawText("STATE", PANEL_X + 20, BOARD_Y + 158, 18, C_MUTED);
-    // On a result, the STATE text switches to the winner colour
+    DrawText("STEP", PANEL_X + 146, BOARD_Y + 85, 13, C_MUTED);
+    DrawText(step.c_str(), PANEL_X + 146, BOARD_Y + 101, 20,
+             Color{160,138,106,255});
+    DrawText("STATE", PANEL_X + 209, BOARD_Y + 85, 13, C_MUTED);
     Color stateCol = C_TEXT;
     if (game.getstate() == RED_WIN)       stateCol = C_RED;
     else if (game.getstate() == BLUE_WIN) stateCol = C_BLUE;
-    DrawText(state.c_str(), PANEL_X + 20, BOARD_Y + 182, 18, stateCol);
-    DrawText("STEP", PANEL_X + 20, BOARD_Y + 222, 18, C_MUTED);
-    DrawText(step.c_str(), PANEL_X + 20, BOARD_Y + 246, 26,
-             Color{160,138,106,255});
-    DrawRectangle(PANEL_X + 20, BOARD_Y + 294, PANEL_W - 40, 2, C_LINE);
+    DrawText(state.c_str(), PANEL_X + 209, BOARD_Y + 105, 13, stateCol);
+    DrawRectangle(PANEL_X + 20, BOARD_Y + 137, PANEL_W - 40, 2, C_LINE);
+
+    // v19: all values below are read from A's official public skill interface.
+    drawSkillStatus(game);
+    DrawRectangle(PANEL_X + 20, BOARD_Y + 302, PANEL_W - 40, 2, C_LINE);
 
     // ---- v15 step status area + five English buttons ----
-    // All content is display copies from the Controller (capTargets_ / moveLog_);
-    // the View computes no rules, reads no saves, changes no Model. English ASCII text only
-    // (raylib default font has no CJK glyphs).
     const Color cLab = {162,151,138,255};
     const Color cLog = {124,113,101,255};
-    DrawText("SELECTED", LOG_X, BOARD_Y + 306, 14, cLab);
+    DrawText("SELECTED", LOG_X, BOARD_Y + 314, 13, cLab);
     std::string selLine = "-";
     if (hasSelection_) {
         selLine = "(" + std::to_string(selX_) + "," + std::to_string(selY_) + ")  MOVE " +
@@ -1421,19 +1939,19 @@ void renderer::drawUI(const Game& game, int stepCount) {
     }
     if (aiMode_)  selLine += "  AI";        // Controller UI flags (setctrlinfo)
     if (canUndo_) selLine += "  UNDO";
-    DrawText(selLine.c_str(), LOG_X, BOARD_Y + 328, 16, C_TEXT);
+    DrawText(selLine.c_str(), LOG_X, BOARD_Y + 332, 15, C_TEXT);
 
-    DrawText("LAST MOVE", LOG_X, BOARD_Y + 368, 14, cLab);
+    DrawText("LAST MOVE", LOG_X, BOARD_Y + 369, 13, cLab);
     const std::string lastLine = moveLog_.empty() ? "-" : moveLog_.back();
-    DrawText(lastLine.c_str(), LOG_X, BOARD_Y + 390, 16, C_TEXT);
+    DrawText(lastLine.c_str(), LOG_X, BOARD_Y + 388, 15, C_TEXT);
 
-    DrawRectangle(PANEL_X + 20, BOARD_Y + 432, PANEL_W - 40, 2, C_LINE);
-    DrawText("MOVE LOG", LOG_X, BOARD_Y + 444, 14, cLab);
+    DrawRectangle(PANEL_X + 20, BOARD_Y + 429, PANEL_W - 40, 2, C_LINE);
+    DrawText("MOVE LOG", LOG_X, BOARD_Y + 440, 13, cLab);
     const int total = (int)moveLog_.size();
     const int show  = total < LOG_MAX ? total : LOG_MAX;
     for (int i = 0; i < show; ++i)
         DrawText(moveLog_[total - 1 - i].c_str(), LOG_X,
-                 LOG_TOP + i * LOG_LINE_H, 14, cLog);
+                 LOG_TOP + i * LOG_LINE_H, 13, cLog);
 
     // v15: five interactive options in the status panel (Controller owns actions)
     drawStatusButtons();
@@ -1449,6 +1967,25 @@ void renderer::drawUI(const Game& game, int stepCount) {
     consoleUI_.push_back("TURN  : " + turn);
     consoleUI_.push_back("STATE : " + state);
     consoleUI_.push_back("STEP  : " + step);
+#ifdef RENDERER_HAS_SKILLS
+    if (skillMode_) {
+        const skill& sk = game.getskill();
+        const windstate& wind = sk.getwind();
+        consoleUI_.push_back("SKILLS: RED " + std::to_string(game.usesleft(RED)) +
+                             " / BLUE " + std::to_string(game.usesleft(BLUE)) +
+                             "  [1 SHIELD / 2 POWER +2]");
+        consoleUI_.push_back(std::string("WIND  : ") + windLabel(wind.dir_) +
+                             " / " + windSideLabel(wind.favor_) + " / " +
+                             std::to_string(wind.turnsleft_) + " TURNS");
+    } else {
+        consoleUI_.push_back("CLASSIC: NO SKILL OR WIND DISPLAY");
+    }
+#else
+    consoleUI_.push_back("SKILLS: _ / WIND: _ (skill module not present)");
+#endif
+    if (skillArmed_ > 0 && skillMode_)
+        consoleUI_.push_back(std::string(skillArmed_ == 1 ? "SHIELD" : "POWER") +
+                             ": PICK YOUR PIECE");
     consoleUI_.push_back("MAP   : ~~~ river / TRAP / DEN / . land");
     consoleUI_.push_back("PIECE : R-E8 = RED Elephant(8), B-M1 = BLUE Mouse(1)");
     consoleUI_.push_back("HILITE: [..] selected / +.. move / *.. capturable (Controller)");
@@ -1483,8 +2020,17 @@ void renderer::render(const Game& game, int stepCount) {
     collectSnapshot(board, snap);
     detectMoves(board, snap);
 
-    BeginDrawing();
-    ClearBackground(C_BG);
+#ifdef RENDERER_AUDIO_ON
+    updateMusic(false);
+    updateButtonFeedback(-1);
+#endif
+    if (pauseFrameOK_) {
+        BeginTextureMode(pauseFrame_);
+        ClearBackground(C_BG);
+    } else {
+        BeginDrawing();
+        ClearBackground(C_BG);
+    }
     // Pale oak background tiling (does not darken, keeps everything bright)
     if (woodOK_) {
         for (int ty = 0; ty < WINDOW_H; ty += TEX_SIZE)
@@ -1502,14 +2048,42 @@ void renderer::render(const Game& game, int stepCount) {
 #endif
 
     drawBoard(board);
+#ifdef RENDERER_USE_RAYLIB
+    drawWindEffect(game);         // animated river current, below the pieces
+#endif
     drawPieces(board);
 #ifdef RENDERER_USE_RAYLIB
+    drawSkillOverlay(game);       // badges from the live Model, never invented data
     drawAnimations();             // moving pieces draw above static ones
 #endif
     if (hasSelection_) drawSelection(board, selX_, selY_, targets_);
     drawUI(game, stepCount);
 
 #ifdef RENDERER_USE_RAYLIB
+    if (pauseFrameOK_) {
+        EndTextureMode();
+        BeginDrawing();
+        DrawTexturePro(pauseFrame_.texture,
+                       Rectangle{ 0, 0, (float)pauseFrame_.texture.width,
+                                  (float)-pauseFrame_.texture.height },
+                       Rectangle{ 0, 0, (float)WINDOW_W, (float)WINDOW_H },
+                       Vector2{0,0}, 0, C_WHITE);
+    }
+#ifdef RENDERER_VISUAL_TEST
+    if (visualShotPath_[0] != '\0') {
+        // Render-target readback is deterministic; the front buffer can already
+        // have been discarded by a headless driver at this point.
+        if (pauseFrameOK_) {
+            Image image = LoadImageFromTexture(pauseFrame_.texture);
+            ImageFlipVertical(&image);
+            ExportImage(image, visualShotPath_);
+            UnloadImage(image);
+        } else {
+            TakeScreenshot(visualShotPath_);
+        }
+        visualShotPath_[0] = '\0';
+    }
+#endif
     EndDrawing();
 #else
     std::cout << "     ";
@@ -1543,6 +2117,25 @@ void renderer::ensureConsoleGrid() {
 void renderer::renderMenu(int page) {
     if (!inited_) return;
 #ifdef RENDERER_USE_RAYLIB
+#ifdef RENDERER_AUDIO_ON
+    updateMusic(page != MENU_PAUSE);
+    updateButtonFeedback(page);
+#endif
+    if (page == MENU_PAUSE) {
+        // Pause keeps the board visible. No Model reads or snapshot comparisons:
+        // the cached frame is reused until Controller returns to SCR_GAME.
+        BeginDrawing();
+        if (pauseFrameOK_) {
+            DrawTexturePro(pauseFrame_.texture,
+                       Rectangle{ 0, 0, (float)pauseFrame_.texture.width,
+                                  (float)-pauseFrame_.texture.height },
+                       Rectangle{ 0, 0, (float)WINDOW_W, (float)WINDOW_H },
+                       Vector2{0,0}, 0, C_WHITE);
+        }
+        drawMenuPage(page);
+        EndDrawing();
+        return;
+    }
     BeginDrawing();
     ClearBackground(M_BG);
     // A quiet 24px checker/grid, rather than the board's wooden texture.
@@ -1566,8 +2159,12 @@ void renderer::renderMenu(int page) {
                   << (shopSkinOn_ ? "CHRISTMAS" : "NORMAL")
                   << (shopUnlocked_ ? " (unlocked)" : " (locked)")
                   << "\n  QUIT\n";
-    } else {
+    } else if (page == MENU_RULE) {
+        std::cout << "  CLASSIC  /  SKILLS\n  BACK\n";
+    } else if (page == MENU_MODE) {
         std::cout << "  TWO PLAYERS  /  VS COMPUTER\n  BACK\n";
+    } else if (page == MENU_PAUSE) {
+        std::cout << "  RESUME / MUSIC VOLUME / MAIN MENU\n";
     }
     ++consoleFrames_;
 #endif
@@ -1595,27 +2192,37 @@ void renderer::drawMenuPortrait(int cx, int cy, ::rank r, side s, int size) {
 
 // The menu uses only the original portrait textures above.
 
-// Chunky buttons: square outline, stepped corners, highlight, hard drop shadow.
-static void menuButton(const StatusButton& b, int mx, int my, Color fill,
-                       Color text, bool disabled, const char* sub) {
-    const bool hover = !disabled && inButton(b, mx, my);
-    const int lift = hover ? 3 : 0;
-    const Color face = disabled ? Fade(M_PEACH, 0.50f) : (hover ? M_CREAM : fill);
-    const Color ink = disabled ? Fade(text, 0.48f) : text;
-    pixelPanel(b.x, b.y - lift, b.w, b.h, face, M_DARK, M_SHADOW);
-    DrawRectangle(b.x + 8, b.y - lift + 8, b.w - 16, 4,
-                  Fade(M_CREAM, disabled ? 0.20f : 0.50f));
-    DrawRectangle(b.x + 8, b.y - lift + 12, 4, b.h - 24,
-                  Fade(M_CREAM, disabled ? 0.16f : 0.30f));
-    const int scale = sub ? 4 : (b.h >= 60 ? 4 : (b.h >= 52 ? 2 : 3));
-    const int ty = b.y - lift + (sub ? 15 : (b.h - 7 * scale) / 2);
-    pixelTextCenter(b.label, b.x + b.w / 2, ty, scale, ink);
-    if (sub) pixelTextCenter(sub, b.x + b.w / 2, b.y - lift + b.h - 25, 2,
-                             Fade(ink, 0.80f));
-    if (hover) {
-        menuSpark(b.x - 18, b.y + b.h / 2, 2, M_CREAM);
-        menuSpark(b.x + b.w + 18, b.y + b.h / 2, 2, M_CREAM);
+#ifdef RENDERER_VISUAL_TEST
+void renderer::takeVisualScreenshot(const char* path) {
+    if (inited_ && path) std::snprintf(visualShotPath_, sizeof(visualShotPath_), "%s", path);
+}
+#endif
+
+void renderer::drawMenuButton(const StatusButton& b, Color fill, bool disabled, const char* sub) {
+    const bool hover = !disabled && inButton(b, mouseX_, mouseY_);
+    const bool held = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON);
+    const int lift = held ? -2 : (hover ? 2 : 0);
+    if (hover && !held) {
+        const float glow = 0.58f + 0.16f * static_cast<float>(std::sin(GetTime() * 5.0));
+        DrawRectangle(b.x - 4, b.y - lift + 4, 4, b.h - 8, Fade(M_GOLD, glow));
+        DrawRectangle(b.x + b.w, b.y - lift + 4, 4, b.h - 8, Fade(M_GOLD, glow));
+        DrawRectangle(b.x + 4, b.y - lift - 4, b.w - 8, 4, Fade(M_CREAM, glow));
+        DrawRectangle(b.x + 4, b.y - lift + b.h, b.w - 8, 4, Fade(M_CREAM, glow));
+        menuSpark(b.x - 15, b.y + 9, 2, M_CREAM);
+        menuSpark(b.x + b.w + 15, b.y + b.h - 9, 2, M_GOLD);
     }
+    pixelPanel(b.x, b.y - lift, b.w, b.h, M_PEACH, M_DARK, M_SHADOW);
+    drawButtonSkin(b.x + 4, b.y - lift + 4, b.w - 8, b.h - 8, held, shopSkinOn_);
+    if (disabled) DrawRectangle(b.x + 4, b.y - lift + 4, b.w - 8, b.h - 8,
+                                Fade(M_PEACH, 0.60f));
+    if (hover && !held) DrawRectangle(b.x + 4, b.y - lift + 4, b.w - 8, b.h - 8,
+                                      Fade(M_CREAM, 0.16f));
+    int scale = sub ? 3 : (b.h >= 60 ? 4 : 3);
+    while (scale > 1 && pixelTextWidth(b.label, scale) > b.w - 28) --scale;
+    const int ty = b.y - lift + (sub ? 17 : (b.h - 7 * scale) / 2);
+    pixelTextCenter(b.label, b.x + b.w / 2, ty, scale, disabled ? Fade(M_TEXT,.48f) : M_TEXT);
+    if (sub) pixelTextCenter(sub, b.x + b.w / 2, b.y - lift + b.h - 29, 2, M_TEXT);
+    (void)fill;
 }
 
 static void menuSelectedRing(const StatusButton& b) {
@@ -1636,15 +2243,18 @@ void renderer::menuTitle() {
     for (int i = 0; i < 8; ++i) {
         const int half = sz[i] / 2;
         // A faint 4px-offset halo keeps pale fur distinct from the pale orange.
+        const float halo = 0.24f + 0.08f *
+            static_cast<float>(std::sin(GetTime() * 2.4 + i * 0.75));
         DrawRectangle(xs[i] - half + 5, ys[i] - half + 5, sz[i], sz[i],
-                      Fade(M_CREAM, 0.28f));
+                      Fade(M_CREAM, halo));
         drawMenuPortrait(xs[i], ys[i], animals[i], i < 4 ? RED : BLUE, sz[i]);
     }
     const char* title = "JUNGLE CHESS";
-    const int tx = 500 - pixelTextWidth(title, 7) / 2;
-    pixelText(title, tx + 5, 348 + 6, 7, M_SHADOW);
-    pixelText(title, tx + 2, 348 + 2, 7, M_DARK);
-    pixelText(title, tx, 348, 7, M_CREAM);
+    const int titleScale = 6; // Six-pixel strokes keep all 11 letters inside the card.
+    const int tx = 500 - pixelTextWidth(title, titleScale) / 2;
+    pixelText(title, tx + 5, 348 + 6, titleScale, M_SHADOW);
+    pixelText(title, tx + 2, 348 + 2, titleScale, M_DARK);
+    pixelText(title, tx, 348, titleScale, M_CREAM);
     pixelTextCenter("THE ANIMAL BOARD GAME", 500, 435, 3, M_TEXT);
     DrawRectangle(240, 474, 160, 4, M_DARK);
     DrawRectangle(600, 474, 160, 4, M_DARK);
@@ -1652,49 +2262,107 @@ void renderer::menuTitle() {
     menuSpark(540, 476, 2, M_CREAM);
 }
 
+static int menuButtonId(int x, int y) {
+    if (inButton(MENU_START,x,y)) return 1;
+    if (inButton(MENU_SKIN_N,x,y)) return 2;
+    if (inButton(MENU_SKIN_X,x,y)) return 3;
+    if (inButton(MENU_QUIT,x,y)) return 4;
+    if (inButton(MENU_PVP,x,y)) return 5;
+    if (inButton(MENU_PVE,x,y)) return 6;
+    if (inButton(MENU_BACK,x,y)) return 7;
+    return 0;
+}
+
 void renderer::drawMenuPage(int page) {
+    if (page == MENU_PAUSE) {
+        DrawRectangle(0, 0, WINDOW_W, WINDOW_H, Fade(M_DARK, 0.32f));
+        pixelPanel(254, 124, 492, 606, M_PEACH, M_DARK, M_SHADOW);
+        pixelTextCenter("PAUSED", 500, 174, 6, M_TEXT);
+        drawMenuButton(PAUSE_RESUME, M_GOLD, false, 0);
+        pixelTextCenter("MUSIC VOLUME", 500, 369, 3, M_TEXT);
+        drawMenuButton(VOL_DOWN, M_PEACH, false, 0);
+        drawMenuButton(VOL_UP, M_PEACH, false, 0);
+        const std::string vol = std::to_string(musicVolume()) + "%";
+        pixelTextCenter(vol.c_str(), 500, 422, 4, M_TEXT);
+        for (int i = 0; i < 5; ++i) {
+            const Color c = i < musicVolume() / 20 ? M_ORANGE : M_CREAM;
+            DrawRectangle(406 + i * 40, 470, 28, 10, c);
+        }
+        drawMenuButton(musicMuted() ? MUSIC_UNMUTE : MUSIC_MUTE, M_PEACH, false, 0);
+        drawMenuButton(PAUSE_HOME, M_PEACH, false, 0);
+        pixelTextCenter("ESC TO RESUME - YOUR GAME IS KEPT", 500, 683, 2, M_TEXT);
+        return;
+    }
     const int mx = mouseX_, my = mouseY_;
-    menuPaw(100, 122, 5, Fade(M_ORANGE, 0.45f));
-    menuPaw(886, 212, 4, Fade(M_ORANGE, 0.40f));
-    menuPaw(116, 524, 4, Fade(M_ORANGE, 0.38f));
-    menuSpark(900, 84, 3, M_CREAM);
-    menuSpark(104, 358, 2, M_CREAM);
-    menuSpark(904, 442, 2, M_GOLD);
+    const int hover = menuButtonId(mx, my);
+    if (hover != buttonHover_ || mx != lastMouseX_ || my != lastMouseY_) {
+        buttonHover_ = hover;
+        lastMouseX_ = mx; lastMouseY_ = my;
+    }
+    const bool down = IsMouseButtonDown(MOUSE_LEFT_BUTTON);
+    buttonHeld_ = down ? hover : -1;
+    const double now = GetTime();
+    const float pawPulse = 0.38f + 0.08f * static_cast<float>(std::sin(now * 2.8));
+    menuPaw(100, 122, 5, Fade(M_ORANGE, pawPulse + 0.05f));
+    menuPaw(886, 212, 4, Fade(M_ORANGE, pawPulse));
+    menuPaw(116, 524, 4, Fade(M_ORANGE, pawPulse - 0.02f));
+
+    // Playful but restrained: only the decorations move. The confirmed title,
+    // portrait coordinates and button hit rectangles remain completely fixed.
+    const int sparkX[6] = { 900, 104, 904, 66, 936, 252 };
+    const int sparkY[6] = {  84, 358, 442,  70, 550, 112 };
+    for (int i = 0; i < 6; ++i) {
+        const int bob = static_cast<int>(3.0 * std::sin(now * 2.5 + i * 0.9));
+        menuSpark(sparkX[i], sparkY[i] + bob, i % 3 == 0 ? 3 : 2,
+                  Fade(i % 2 ? M_CREAM : M_GOLD,
+                       0.62f + 0.28f * static_cast<float>(std::sin(now * 3.0 + i))));
+    }
+    menuNote(66, 183 + static_cast<int>(4 * std::sin(now * 2.0)), 2,
+             Fade(M_DARK, 0.58f), true);
+    menuNote(884, 133 + static_cast<int>(4 * std::sin(now * 2.0 + 1.4)), 2,
+             Fade(M_DARK, 0.52f), false);
+    menuNote(66, 457 + static_cast<int>(3 * std::sin(now * 2.2 + 2.5)), 2,
+             Fade(M_ORANGE, 0.80f), false);
+    menuNote(884, 472 + static_cast<int>(3 * std::sin(now * 2.2 + 3.7)), 2,
+             Fade(M_ORANGE, 0.80f), true);
     menuTitle();
 
     if (page == MENU_TITLE) {
         pixelTextCenter("READY FOR A LITTLE ADVENTURE?", 500, 518, 2, M_TEXT);
-        menuButton(MENU_START, mx, my, M_GOLD, M_TEXT, false, 0);
+        drawMenuButton(MENU_START, M_GOLD, false, 0);
         pixelTextCenter("CHOOSE YOUR SKIN", 382, 659, 2, M_TEXT);
         const std::string pts = "POINTS " + std::to_string(shopPoints_) + " / 3";
         pixelText(pts.c_str(), 510, 659, 2, M_TEXT);
-        menuButton(MENU_SKIN_N, mx, my, M_PEACH, M_TEXT, false, 0);
-        menuButton(MENU_SKIN_X, mx, my, M_ORANGE, M_CREAM, !shopUnlocked_, 0);
+        drawMenuButton(MENU_SKIN_N, M_PEACH, false, 0);
+        drawMenuButton(MENU_SKIN_X, M_ORANGE, !shopUnlocked_, 0);
         menuSelectedRing(shopSkinOn_ && shopUnlocked_ ? MENU_SKIN_X : MENU_SKIN_N);
         const char* note = !shopUnlocked_
             ? "CHRISTMAS: FINISH 3 GAMES + REDEEM IN SHOP"
             : (shopSkinOn_ ? "CHRISTMAS ON: SNOW + ICE + SANTA HATS"
                            : "NORMAL ON: CHRISTMAS IS UNLOCKED");
         pixelTextCenter(note, 500, 762, 2, M_TEXT);
-        menuButton(MENU_QUIT, mx, my, M_PEACH, M_TEXT, false, 0);
-    } else {
-        pixelTextCenter("SELECT YOUR MODE", 500, 492, 3, M_TEXT);
-        menuButton(MENU_PVP, mx, my, M_GOLD, M_TEXT, false,
-                   "HOT-SEAT: RED MOVES FIRST");
-        menuButton(MENU_PVE, mx, my, M_PEACH, M_TEXT, false,
-                   "YOU ARE RED: COMPUTER IS BLUE");
-        const char* note = shopUnlocked_
-            ? (shopSkinOn_ ? "SKIN: CHRISTMAS" : "SKIN: NORMAL")
-            : "SKIN: NORMAL / CHRISTMAS LOCKED";
-        pixelTextCenter(note, 500, 754, 2, M_TEXT);
-        menuButton(MENU_BACK, mx, my, M_PEACH, M_TEXT, false, 0);
+        drawMenuButton(MENU_QUIT, M_PEACH, false, 0);
+    } else if (page == MENU_RULE) {
+        pixelTextCenter("CHOOSE YOUR RULES", 500, 492, 3, M_TEXT);
+        drawMenuButton(MENU_CLASSIC, M_GOLD, false, "STANDARD JUNGLE CHESS");
+        drawMenuButton(MENU_SKILLS, M_PEACH, false, "SHIELD / POWER +2 / WIND");
+        pixelTextCenter("NEXT: CHOOSE YOUR OPPONENT", 500, 754, 2, M_TEXT);
+        drawMenuButton(MENU_BACK, M_PEACH, false, 0);
+    } else if (page == MENU_MODE) {
+        pixelTextCenter("SELECT YOUR OPPONENT", 500, 492, 3, M_TEXT);
+        drawMenuButton(MENU_PVP, M_GOLD, false, "HOT-SEAT: RED MOVES FIRST");
+        drawMenuButton(MENU_PVE, M_PEACH, false, "YOU ARE RED: COMPUTER IS BLUE");
+        std::string note = skillMode_ ? "RULES: SKILLS" : "RULES: CLASSIC";
+        note += shopSkinOn_ ? " / SKIN: CHRISTMAS" : " / SKIN: NORMAL";
+        pixelTextCenter(note.c_str(), 500, 754, 2, M_TEXT);
+        drawMenuButton(MODE_BACK, M_PEACH, false, 0);
     }
 
     // Christmas decoration stays pixel-shaped too, rather than round snow dots.
     if (shopSkinOn_) {
         for (int i = 0; i < 22; ++i) {
             const int sx = (i * 173 + 40) % WINDOW_W;
-            const int sy = (i * 97 + 30) % WINDOW_H;
+            const int sy = (i * 97 + 30 + static_cast<int>(now * 7.0)) % WINDOW_H;
             DrawRectangle(sx, sy, 4, 4, Fade(M_CREAM, 0.80f));
         }
     }
