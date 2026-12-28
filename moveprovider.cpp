@@ -12,6 +12,9 @@
 #include <cstdlib>      // rand
 #include <vector>
 
+// constexpr static 成员：类内初始化后仍需一处定义（C++14 要求），供 odr-use
+constexpr int aigreedy::THINK_FRAMES;
+
 // ---------------- humanpicker ----------------
 void humanpicker::offer(int fx, int fy, int tx, int ty) {
     fx_ = fx; fy_ = fy; tx_ = tx; ty_ = ty;

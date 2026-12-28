@@ -47,6 +47,9 @@ namespace {
 
     // 商店状态文件：积分与解锁跨程序重启保留（文件 I/O 评分点）
     const char* const SHOP_PATH = "shop.txt";
+
+    // 电脑"困死"看门狗阈值：2 × AI 思考冷却(60 帧) = 120 帧仍不出手 → 判负
+    const int STUCK_LIMIT_FRAMES = 120;
 }
 
 GameController::GameController(game& g, renderer& r)
@@ -111,7 +114,7 @@ void GameController::run() {
 // ------------------------------------------------------------
 void GameController::inputPhase() {
     if (IsKeyPressed(KEY_ESCAPE)) {
-        if (phase_ == PHASE_PLAYING)      openPause();
+        if (phase_ == PHASE_PLAYING || phase_ == PHASE_OVER) openPause();
         else if (phase_ == PHASE_PAUSED)   resumeGame();
         return;   // 菜单页 ESC 不做处理（B 的菜单没有 ESC 约定）
     }
@@ -127,7 +130,8 @@ void GameController::inputPhase() {
         { KEY_ONE,   &GameController::armShield    },   // 技能 1：金钟罩
         { KEY_TWO,   &GameController::armPower     },   // 技能 2：神兵附体
     };
-    if (phase_ == PHASE_PLAYING) {
+    // 对局中与结束态都接受键位（结束后仍可 R 再来一局 / U 悔棋复活）
+    if (phase_ == PHASE_PLAYING || phase_ == PHASE_OVER) {
         for (const hotkey& h : HOTKEYS)
             if (IsKeyPressed(h.key)) (this->*h.fn)();
     }
@@ -144,7 +148,6 @@ void GameController::inputPhase() {
 // ------------------------------------------------------------
 void GameController::movePhase() {
     if (phase_ != PHASE_PLAYING) { human_.clear(); return; }
-
     moveprovider& p = (aimode_ && game_.getcurrentside() == BLUE)
                         ? static_cast<moveprovider&>(bot_)
                         : static_cast<moveprovider&>(human_);
@@ -158,13 +161,14 @@ void GameController::movePhase() {
 
     // 人机模式下电脑迟迟不出手（理论上只在"蓝方被困死"发生）
     // → 请 Model 判胜负（Provider 只产棋不判胜负，分工如此）
-    if (aimode_ && game_.getcurrentside() == BLUE && ++stuckframes_ > 120) {
+    // 阈值 = 2 × AI 思考冷却(60 帧)：超过两倍冷却仍无棋可走，判定为困死
+    if (aimode_ && game_.getcurrentside() == BLUE && ++stuckframes_ > STUCK_LIMIT_FRAMES) {
         game_.checkwin();
         stuckframes_ = 0;
         if (game_.isover()) {
             hasselection_ = false;
             targets_.clear(); caps_.clear();
-            phase_ = PHASE_PAUSED;   // 结束画面用暂停页承载（含 MAIN MENU）
+            phase_ = PHASE_OVER;   // 停在棋盘，让 View 播胜利画面
         }
     }
 }
@@ -184,7 +188,7 @@ void GameController::uiPhase() {
     renderer_.setskillmode(skillmode_);
     renderer_.setskillarmed(skillarmed_ < 0 ? -1 : skillarmed_ + 1);
 
-    if (phase_ == PHASE_PLAYING || phase_ == PHASE_PAUSED) {
+    if (phase_ == PHASE_PLAYING || phase_ == PHASE_OVER || phase_ == PHASE_PAUSED) {
         renderer_.setctrlinfo(hasselection_, selx_, sely_,
                               aimode_, !undostack_.empty());
         if (hasselection_) {
@@ -202,6 +206,8 @@ void GameController::viewPhase() {
     if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) {
         renderer_.renderMenu(menu_page_);
     } else {
+        // PHASE_PLAYING 与 PHASE_OVER 都渲染棋盘：
+        // 结束态必须继续调 render(game_)，View 才能触发胜利画面与胜利音乐
         renderer_.render(game_, step_);
     }
 }
@@ -230,7 +236,7 @@ void GameController::handleClick(int mouseX, int mouseY) {
     if (renderer::hitSkinButton(mouseX, mouseY))    { toggleSkin();   return; }
 
     // —— 棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
-    if (game_.isover()) return;
+    if (phase_ != PHASE_PLAYING) return;
 
     int gx, gy;
     if (!renderer::pixelToCell(mouseX, mouseY, gx, gy)) return;  // 棋盘外忽略
@@ -287,7 +293,7 @@ void GameController::armShield() { armSkill(SKILL_SHIELD); }
 void GameController::armPower()  { armSkill(SKILL_POWER); }
 
 void GameController::armSkill(int id) {
-    if (phase_ != PHASE_PLAYING) return;
+    if (phase_ != PHASE_PLAYING) return;                  // 结束/菜单/暂停下不能放技能
     if (!skillmode_) return;                                  // 经典模式没有技能
     if (game_.usesleft(game_.getcurrentside()) <= 0) return;  // 没次数，不进瞄准
     skillarmed_ = (skillarmed_ == id) ? -1 : id;              // 再按一次 = 取消
@@ -428,8 +434,10 @@ void GameController::processTurn() {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
         skillarmed_ = -1;
-        phase_ = PHASE_PAUSED;     // 结束画面用暂停页承载（含 MAIN MENU / 音量）
-        menu_page_ = renderer::MENU_PAUSE;
+        // 结束态停在棋盘上（不切到暂停页）：View 的胜利画面（结算卡 + 彩带 +
+        // 胜利音乐）是靠 render(game_) 里检测 isover() 触发的，切走就没了。
+        // 玩家按 ESC / 点 MENU 才进暂停页（那里有 MAIN MENU 等出口）。
+        phase_ = PHASE_OVER;
         // 积分规则（Controller 自有）：完成一局 +1（与 View 的 "PLAY 3 GAMES" 一致）
         points_ += GAME_POINTS;
         saveShopState();            // 立刻落盘，重启也不丢进度
@@ -470,9 +478,10 @@ void GameController::openPause() {
     human_.clear();
 }
 
-// 继续：回到对局，AI 重新装填思考冷却
+// 继续：回到对局；AI 重新装填思考冷却（不会一恢复就秒走）
+// 若棋局本已结束（从结束态进的暂停页），则回到结束态继续显示胜利画面
 void GameController::resumeGame() {
-    phase_ = PHASE_PLAYING;
+    phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
     bot_.reset();
     human_.clear();
 }
@@ -492,7 +501,7 @@ void GameController::backToMenu() {
 // game::restart() 是 A 正式版接口（含技能复位）
 // ------------------------------------------------------------
 void GameController::restartRound() {
-    if (phase_ != PHASE_PLAYING) return;   // 菜单/暂停页里 R 无意义
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) return;  // 菜单/暂停页里 R 无意义
     startRound(aimode_);
 }
 
@@ -500,7 +509,7 @@ void GameController::restartRound() {
 // 动作 2：存档（SAVE 按钮 + S 键）—— 文件 I/O 硬门槛
 // ------------------------------------------------------------
 void GameController::doSave() {
-    if (phase_ != PHASE_PLAYING) return;
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) return;
     saveload::save(game_, SAVE_PATH);
 }
 
@@ -508,7 +517,7 @@ void GameController::doSave() {
 // 动作 3：读档（LOAD 按钮 + L 键）—— 读进来的可能是一个已结束的局
 // ------------------------------------------------------------
 void GameController::doLoad() {
-    if (phase_ != PHASE_PLAYING) return;
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) return;
     if (saveload::load(game_, SAVE_PATH)) {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
@@ -518,8 +527,7 @@ void GameController::doLoad() {
         stuckframes_ = 0;
         skillarmed_ = -1;
         human_.clear();
-        phase_ = game_.isover() ? PHASE_PAUSED : PHASE_PLAYING;
-        if (phase_ == PHASE_PAUSED) menu_page_ = renderer::MENU_PAUSE;
+        phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
 
         std::ofstream log(LOG_PATH);
         log << "===== load save =====\n";
@@ -533,7 +541,7 @@ void GameController::doLoad() {
 // A 的 V2 存档含技能状态 → 撤销时增益/风向一起回滚
 // ------------------------------------------------------------
 void GameController::doUndo() {
-    if (phase_ != PHASE_PLAYING) return;
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) return;
     while (!undostack_.empty()) {
         std::string f = undostack_.back();
         undostack_.pop_back();
@@ -544,15 +552,15 @@ void GameController::doUndo() {
     targets_.clear(); caps_.clear();
     skillarmed_ = -1;
     human_.clear();
-    phase_ = game_.isover() ? PHASE_PAUSED : PHASE_PLAYING;
-    if (phase_ == PHASE_PAUSED) menu_page_ = renderer::MENU_PAUSE;
+    // 悔棋后棋局可能复活（输了也能救回来），状态按棋局实况定
+    phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
 }
 
 // ------------------------------------------------------------
 // 动作 5：人机/人人切换（AI 按钮 + N 键）——只换策略，不写走子逻辑
 // ------------------------------------------------------------
 void GameController::toggleAi() {
-    if (phase_ != PHASE_PLAYING) return;
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) return;
     aimode_ = !aimode_;
     bot_.reset();
 }

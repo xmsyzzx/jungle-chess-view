@@ -43,7 +43,7 @@ public:
     void reset();                                  // 重新开始冷却计时
     bool nextmove(int& fx, int& fy, int& tx, int& ty) override;
 private:
-    static const int THINK_FRAMES = 60;            // 思考延迟（约 1 秒 @60帧）
+    static constexpr int THINK_FRAMES = 60;        // 思考延迟（约 1 秒 @60帧）
     const game& game_;
     int cooldown_ = THINK_FRAMES;                  // 出手倒计时（帧）
 };

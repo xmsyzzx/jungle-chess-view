@@ -59,8 +59,11 @@ private:
     // ---- 应用级状态机（Controller 拥有屏幕流转）----
     // PHASE_MENU   ：菜单（menu_page_ 取 renderer::MenuPage）
     // PHASE_PLAYING：对局中
-    // PHASE_PAUSED ：暂停（棋盘冻结，AI 不走子，只处理暂停页按钮）
-    enum ctrlphase { PHASE_MENU, PHASE_PLAYING, PHASE_PAUSED };
+    // PHASE_OVER   ：棋局已结束 —— 仍渲染棋盘，让 View 的胜利画面
+    //                （彩带 + 胜利音乐 + 结算卡）能正常播放；
+    //                此时棋盘不接受走子，但面板按钮（再来一局/悔棋/读档）可用
+    // PHASE_PAUSED ：暂停/菜单（棋盘冻结，AI 不走子）
+    enum ctrlphase { PHASE_MENU, PHASE_PLAYING, PHASE_OVER, PHASE_PAUSED };
     ctrlphase phase_;
     int  menu_page_;      // 菜单页：0 标题 / 1 规则 / 2 模式 / 3 暂停
 
@@ -77,7 +80,7 @@ private:
     int  skillarmed_;     // 瞄准中的技能：A 的 skillid(0/1)，-1=无
 
     // ---- 商店与皮肤 ----
-    int  points_;         // 累计积分：赢 +3 / 输 +1
+    int  points_;         // 累计积分：每完成一局 +1（与 View 的 SHOP_COST=3 对齐）
     bool unlocked_;       // 皮肤是否已兑换
     bool equipped_;       // 是否装备圣诞皮肤
     bool quit_;           // 菜单 QUIT → 退出主循环
@@ -114,7 +117,6 @@ private:
     bool doTryMove(int fx, int fy, int tx, int ty);
     // 走完一步后：checkwin 判胜 → 结束进 PHASE_OVER 并记积分，否则 switchturn
     void processTurn();
-
     // ---- 动作函数（键位表与面板按钮共用）----
     void restartRound();      // 再来一局（RESTART / R）
     void doSave();            // 存档（SAVE / S）
