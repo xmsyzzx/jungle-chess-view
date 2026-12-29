@@ -50,6 +50,10 @@
 //       (no font dependency) and buttons are hard-edged pixel panels.
 //      setskillarmed(-1/1/2) is the presentation-only hand-off for C.
 //      Keep A's skill.h beside the other Model headers when using that branch.
+//  v22  The right-side skill card gains clickable SHIELD / POWER buttons;
+//       hitShieldButton() / hitPowerButton() report hits, skillArmed_ highlights
+//       the armed one and usesleft() dims them. The Controller owns the cast
+//       action; the View still never modifies Model.
 // ============================================================
 #ifndef RENDERER_H
 #define RENDERER_H
@@ -209,8 +213,12 @@ public:
     // are owned by the Controller (same rule as the five status buttons).
     static bool hitRedeemButton(int px, int py);
     static bool hitSkinButton(int px, int py);
-    // In-card SHIELD (628,222,264,32) in logical coordinates. Controller actions.
+    // v22: clickable SHIELD / POWER buttons inside the right-side skill card.
+    //   SHIELD (628,226,128,24)  POWER (764,226,128,24) in 1000x900 logical
+    //   coordinates; C routes hits to armShield()/armPower(), the View draws
+    //   the buttons and their armed/disabled states.
     static bool hitShieldButton(int px, int py);
+    static bool hitPowerButton(int px, int py);
 
     // ---- Presentation state fed by the Controller (never written to Model) ----
     void setSelection(int x, int y,

@@ -102,8 +102,11 @@ bool inButton(const StatusButton& b, int px, int py) {
 const int SHOP_COST = 3;      // games / points needed to redeem the skin
 const StatusButton SHOP_REDEEM = { 700, 740, 130, 44, "REDEEM" };
 const StatusButton SHOP_SKIN   = { 846, 740,  94, 44, "SKIN"   };
-// In-card skill action; logical bounds must match GameController's shield hit box.
-const StatusButton SHIELD_BTN  = { 628, 222, 264, 32, "SHIELD" };
+// v22: in-card skill buttons; logical bounds must match Renderer::hit*Button.
+// Two buttons share the row between "SKILLS LEFT" (y~214) and the R/B divider
+// (y=251), so they never overlap existing content.
+const StatusButton SHIELD_BTN  = { 628, 226, 128, 24, "SHIELD" };
+const StatusButton POWER_BTN   = { 764, 226, 128, 24, "POWER"  };
 
 // v17: main-menu layout (1000x900 window). Everything is centred on x=500.
 // Title card 400..600 wide, big type, soft shadows, same palette as the board.
@@ -728,6 +731,7 @@ bool renderer::hitAiButton(int px, int py)      { return inButton(STATUS_BTNS[SB
 bool renderer::hitRedeemButton(int px, int py)  { return inButton(SHOP_REDEEM, px, py); }
 bool renderer::hitSkinButton(int px, int py)    { return inButton(SHOP_SKIN, px, py); }
 bool renderer::hitShieldButton(int px, int py)  { return inButton(SHIELD_BTN, px, py); }
+bool renderer::hitPowerButton(int px, int py)   { return inButton(POWER_BTN, px, py); }
 
 // v17: menu hit tests (pure geometry, no side effects). The Controller decides
 // what each button does; the View only reports which rectangle was clicked.
@@ -865,7 +869,7 @@ void renderer::updateButtonFeedback(int page) {
         button = hitGameMenu(mouseX_, mouseY_);
         for (int i = 0; i < 5; ++i) button = button || inButton(STATUS_BTNS[i], mouseX_, mouseY_);
         button = button || hitRedeemButton(mouseX_, mouseY_) || hitSkinButton(mouseX_, mouseY_);
-        button = button || hitShieldButton(mouseX_, mouseY_);
+        button = button || hitShieldButton(mouseX_, mouseY_) || hitPowerButton(mouseX_, mouseY_);
     } else if (page == MENU_TITLE) {
         button = hitMenuStart(mouseX_, mouseY_) || hitMenuSkinNormal(mouseX_, mouseY_)
               || hitMenuSkinXmas(mouseX_, mouseY_) || hitMenuQuit(mouseX_, mouseY_);
@@ -1940,41 +1944,45 @@ void renderer::drawSkillStatus(const Game& game) {
     Rectangle card = { (float)x, (float)y, (float)w, 139.0f };
     DrawRectangleRounded(card, 0.06f, 6, fill);
     DrawRectangleRoundedLines(card, 0.06f, 6, edge);
-    // Keep the keys in the card alongside the click target. The action arm,
-    // legality, cost and cast live in Controller/Model, not in this drawing.
+    // v22: two in-card mouse buttons, one per skill. Same warm pixel-panel
+    // palette as B's original SHIELD button so the page style is unchanged.
+    // The action arm, legality, cost and cast live in Controller/Model, never
+    // here; skillArmed_ == 1/2 highlights the armed button.
     pixelText("SKILLS LEFT", x + 10, y + 6, 1, lab);
-    const bool hover = inButton(SHIELD_BTN, mouseX_, mouseY_);
-    const bool active = skillArmed_ == 1;
-    const bool held = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON);
+    const StatusButton skillBtns[2] = { SHIELD_BTN, POWER_BTN };
     bool disabled = false;
 #ifdef RENDERER_HAS_SKILLS
     disabled = game.usesleft(game.getcurrentside()) <= 0;
 #endif
-    const int dx = held ? 1 : 0;
-    const int dy = held ? 2 : 0;
-    Rectangle btn = { (float)SHIELD_BTN.x, (float)SHIELD_BTN.y,
-                      (float)SHIELD_BTN.w, (float)SHIELD_BTN.h };
-    Rectangle pressed = { btn.x + dx, btn.y + dy, btn.width, btn.height };
-    if (!disabled) {
-        const Color tone = active ? Color{231,196,128,255}
-                          : (hover ? Color{246,231,197,255} : Color{234,224,203,255});
-        DrawRectangleRounded(pressed, 0.30f, 8, tone);
-        drawButtonSkin(SHIELD_BTN.x + dx, SHIELD_BTN.y + dy,
-                       SHIELD_BTN.w, SHIELD_BTN.h, held, shopSkinOn_);
-        if (active) DrawRectangleRounded(pressed, 0.30f, 8, Fade(C_GOLD, 0.22f));
-        DrawRectangleRoundedLines(pressed, 0.30f, 8,
-                                  active ? Color{151,103,42,255}
-                                  : (hover ? C_TEXT : Color{177,159,125,255}));
+    for (int i = 0; i < 2; ++i) {
+        const StatusButton& b = skillBtns[i];
+        const bool hover  = inButton(b, mouseX_, mouseY_);
+        const bool active = (skillArmed_ == i + 1);
+        const bool held   = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON);
+        const int dx = (!disabled && held) ? 1 : 0;
+        const int dy = (!disabled && held) ? 2 : 0;
+        Rectangle btn = { (float)b.x, (float)b.y, (float)b.w, (float)b.h };
+        Rectangle pressed = { btn.x + dx, btn.y + dy, btn.width, btn.height };
+        if (!disabled) {
+            const Color tone = active ? Color{231,196,128,255}
+                              : (hover ? Color{246,231,197,255} : Color{234,224,203,255});
+            DrawRectangleRounded(pressed, 0.30f, 8, tone);
+            drawButtonSkin(b.x + dx, b.y + dy, b.w, b.h, held, shopSkinOn_);
+            if (active) DrawRectangleRounded(pressed, 0.30f, 8, Fade(C_GOLD, 0.22f));
+            DrawRectangleRoundedLines(pressed, 0.30f, 8,
+                                      active ? Color{151,103,42,255}
+                                      : (hover ? C_TEXT : Color{177,159,125,255}));
+        }
+        if (disabled) DrawRectangleRounded(btn, 0.30f, 8, Color{238,234,223,255});
+        DrawRectangleRoundedLines(btn, 0.30f, 8,
+                                  disabled ? C_FRAME : (active ? Color{151,103,42,255} : edge));
+        const std::string caption = disabled ? std::string(b.label) + ": NO USES"
+                                  : (active ? std::string(b.label) + ": CANCEL"
+                                            : std::string(b.label) + "  [" + std::to_string(i + 1) + "]");
+        pixelTextCenter(caption.c_str(), b.x + b.w / 2,
+                        b.y + (b.h - 7) / 2 + dy, 1,
+                        disabled ? C_MUTED : C_TEXT);
     }
-    if (disabled) DrawRectangleRounded(btn, 0.30f, 8, Color{238,234,223,255});
-    DrawRectangleRoundedLines(btn, 0.30f, 8,
-                              disabled ? C_FRAME : (active ? Color{151,103,42,255} : edge));
-    const std::string caption = disabled ? "SHIELD: NO USES LEFT"
-                              : (active ? "SHIELD: CANCEL"
-                                        : std::string(SHIELD_BTN.label) + "  [1]");
-    pixelTextCenter(caption.c_str(), SHIELD_BTN.x + SHIELD_BTN.w / 2,
-                    SHIELD_BTN.y + (SHIELD_BTN.h - 14) / 2 + dy, 2,
-                    disabled ? C_MUTED : C_TEXT);
 
     const int cy = y + 51;
     DrawRectangle(x + 92, cy - 8, 1, 27, edge);
@@ -2013,7 +2021,7 @@ void renderer::drawSkillStatus(const Game& game) {
         const char* prompt = shield ? "SHIELD: PICK YOUR PIECE" : "POWER: PICK YOUR PIECE";
         pixelTextCenter(prompt, x + w / 2, y + 113, 1, C_TEXT);
     } else {
-        pixelTextCenter("1 SHIELD / 2 POWER +2", x + w / 2, y + 116, 1, lab);
+        pixelTextCenter("CLICK SHIELD / POWER +2", x + w / 2, y + 116, 1, lab);
     }
 }
 #endif

@@ -15,8 +15,8 @@
 //        对局中按 ESC 或点 MENU → MENU_PAUSE（继续 / 回主菜单 / 音量 / 静音）
 //   2. 规则与技能：skillmode_（经典/技能）决定技能是否可用；
 //        skillarmed_（瞄准中）每帧推给 View（setskillarmed：-1/1/2），
-//        View 据此高亮右侧技能卡的「金钟罩」按钮与己方可选兽；
-//        按钮点击与 1/2 键共用 armShield/armPower，不复制技能逻辑
+//        View 据此高亮右侧技能卡的 SHIELD / POWER 按钮与己方可选兽；
+//        两个鼠标按钮与 1/2 键共用 armShield/armPower，不复制技能逻辑
 //   3. 商店与皮肤：积分 / 解锁 / 装备，每帧 setshopinfo 推送
 //
 // 【沿用 v5/v6 的机制】
@@ -131,8 +131,8 @@ private:
     void toggleAi();          // 人机/人人切换（AI / N）
     void toggleSkin();        // 装备/卸下皮肤（SKIN / X，需已解锁）
     void equipSkin(bool on);  // 皮肤 equip 公共实现（菜单选择器 / 商店 / X 键）
-    void armShield();         // 瞄准技能 1：金钟罩（右侧按钮 / 1 键共用）
-    void armPower();          // 瞄准技能 2：神兵附体（2 键）
+    void armShield();         // 瞄准技能 1：金钟罩（右侧 SHIELD 按钮 / 1 键共用）
+    void armPower();          // 瞄准技能 2：神兵附体（右侧 POWER 按钮 / 2 键共用）
     void armSkill(int id);    // 上面的公共实现：再按取消，与选子互斥
 };
 
