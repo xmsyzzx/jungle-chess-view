@@ -138,6 +138,7 @@ const int CONSOLE_CELL_W = 7;
 
 const char* ASSET_GRASS = "assets/grass.png";
 const char* ASSET_WATER = "assets/water.png";
+const char* ASSET_RIPPLE = "assets/ripple.png";
 const char* ASSET_WOOD  = "assets/wood.png";
 const char* ASSET_PIECE_DIR = "assets/pieces/";
 const char* ASSET_THRONE = "assets/throne.png";
@@ -454,6 +455,7 @@ renderer::renderer()
       mouseX_(-1), mouseY_(-1)
 #ifdef RENDERER_USE_RAYLIB
     , grassOK_(false), waterOK_(false), woodOK_(false), throneOK_(false)
+    , rippleOK_(false)
     , snowOK_(false), iceOK_(false), hatOK_(false), pauseFrameOK_(false)
     , canvasFrameOK_(false)
     , buttonHover_(-1), buttonHeld_(-1), lastMouseX_(-1), lastMouseY_(-1)
@@ -484,11 +486,14 @@ renderer::~renderer() { shutdown(); }
 #ifdef RENDERER_USE_RAYLIB
 void renderer::loadTextures() {
     texGrass_ = LoadTexture(ASSET_GRASS);
-    texWater_ = LoadTexture(ASSET_WATER);
-    texWood_  = LoadTexture(ASSET_WOOD);
-    grassOK_  = (texGrass_.id != 0);
-    waterOK_  = (texWater_.id != 0);
-    woodOK_   = (texWood_.id  != 0);
+    texWater_  = LoadTexture(ASSET_WATER);
+    texRipple_ = LoadTexture(ASSET_RIPPLE);
+    texWood_   = LoadTexture(ASSET_WOOD);
+    grassOK_   = (texGrass_.id != 0);
+    waterOK_   = (texWater_.id != 0);
+    rippleOK_  = (texRipple_.id != 0);
+    woodOK_    = (texWood_.id  != 0);
+    if (rippleOK_) SetTextureFilter(texRipple_, TEXTURE_FILTER_POINT);
     for (int i = 0; i < 8; ++i) {
         std::string path = std::string(ASSET_PIECE_DIR) + PIECE_FILES[i];
         texPiece_[i] = LoadTexture(path.c_str());
@@ -528,6 +533,7 @@ void renderer::loadTextures() {
 void renderer::unloadTextures() {
     if (grassOK_) UnloadTexture(texGrass_);
     if (waterOK_) UnloadTexture(texWater_);
+    if (rippleOK_) UnloadTexture(texRipple_);
     if (woodOK_)  UnloadTexture(texWood_);
     if (throneOK_) UnloadTexture(texThrone_);
     if (snowOK_) UnloadTexture(texSnow_);
@@ -537,7 +543,7 @@ void renderer::unloadTextures() {
         if (pieceOK_[i]) UnloadTexture(texPiece_[i]);
         pieceOK_[i] = false;
     }
-    grassOK_ = waterOK_ = woodOK_ = throneOK_ = false;
+    grassOK_ = waterOK_ = woodOK_ = throneOK_ = rippleOK_ = false;
     snowOK_ = iceOK_ = hatOK_ = false;
     for (int i = 0; i < 2; ++i) {
         if (buttonOK_[i]) UnloadTexture(texButton_[i]);
@@ -1004,40 +1010,36 @@ void renderer::drawTerrainCell(const Board& board, int x, int y) {
         Rectangle dst = { (float)px, (float)py, (float)CELL, (float)CELL };
         DrawTexturePro(texIce_, src, dst, Vector2{0,0}, 0, C_WHITE);
     } else if (isW && waterOK_) {
-        // Water: gently pan the base texture so it flows (bounded source rect)
-        ox += std::sin(t * 0.6f + x * 0.9f + y * 0.4f) * 2.0f;
-        oy += std::sin(t * 0.5f + y * 0.7f) * 2.0f;
-        Rectangle src = { ox, oy, (float)CELL, (float)CELL };
+        // Matches the HTML prototype exactly: static per-cell crop of water.png
+        // plus a 72x72 white ripple overlay scrolling 72px in 9 steps / 1.6s.
+        Rectangle src = { (float)((x * 37 + y * 11) % 440),
+                          (float)((y * 53 + x * 17) % 440),
+                          (float)CELL, (float)CELL };
         Rectangle dst = { (float)px, (float)py, (float)CELL, (float)CELL };
         DrawTexturePro(texWater_, src, dst, Vector2{0,0}, 0, C_WHITE);
-
-        // Animated pixel waves: 8px blocks in stepped bands, integer phase scroll.
-        // Phase offset by (x,y) so the river never blinks in sync; no subpixel blur.
-        const int PW = 8;             // pixel block size (72 = 9 blocks)
-        const int NB = CELL / PW;                // 9
-        const int scroll = (int)(t * 4.0f + x * 3 + y * 5) % NB;
-        for (int band = 0; band < 3; ++band) {
-            const int baseY = 12 + band * 22;
-            for (int b = 0; b < NB; ++b) {
-                const int k = b + scroll;
-                // Broken into short 3-block wave lines instead of a full dashed texture
-                if ((k + band * 2) % 5 >= 3) continue;
-                // lift is -1/0/1 only, 4px per step -> staircase pixel waves
-                const int lift = (int)(1.5f * std::sin(k * 0.72f + band * 1.4f + t * 0.8f));
-                const int yy = py + baseY + lift * 4;
-                if (yy < py + 6 || yy > py + CELL - 10) continue;
-                DrawRectangle(px + b * PW, yy, PW, 3, Fade(C_WHITE, 0.42f));
-                DrawRectangle(px + b * PW, yy + 5, PW, 2,
-                              Fade(Color{96,158,214,255}, 0.20f));
+        if (rippleOK_) {
+            // CSS animation-delay: -(x*0.13 + y*0.21)s
+            const float phase = t + x * 0.13f + y * 0.21f;
+            const int frame = (int)std::floor(phase / 1.6f * 9.0f);
+            const int step = ((frame % 9) + 9) % 9;
+            const int shift = step * (CELL / 9);
+            if (shift == 0) {
+                DrawTexturePro(texRipple_,
+                    Rectangle{ 0, 0, (float)CELL, (float)CELL },
+                    dst, Vector2{0,0}, 0, C_WHITE);
+            } else {
+                // Tile the 72px ripple horizontally and clip to this cell
+                const int first = CELL - shift;
+                DrawTexturePro(texRipple_,
+                    Rectangle{ (float)shift, 0, (float)first, (float)CELL },
+                    Rectangle{ (float)px, (float)py, (float)first, (float)CELL },
+                    Vector2{0,0}, 0, C_WHITE);
+                DrawTexturePro(texRipple_,
+                    Rectangle{ 0, 0, (float)shift, (float)CELL },
+                    Rectangle{ (float)(px + first), (float)py,
+                               (float)shift, (float)CELL },
+                    Vector2{0,0}, 0, C_WHITE);
             }
-        }
-        // Sparkle dots on a 4px grid, blinking per frame like 8-bit water highlights
-        for (int k = 0; k < 6; ++k) {
-            const float blink = 0.5f + 0.5f * std::sin(t * 2.2f + k * 1.7f + x + y);
-            if (blink < 0.72f) continue;
-            const int sx = px + ((k * 17 + x * 11) % (CELL - 8));
-            const int sy = py + ((k * 29 + y *  7) % (CELL - 8));
-            DrawRectangle(sx, sy, 4, 4, Fade(C_WHITE, 0.62f));
         }
     } else if (!isW && xmasOn_ && snowOK_) {
         Rectangle src = { ox, oy, (float)CELL, (float)CELL };
