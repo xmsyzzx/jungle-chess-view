@@ -1891,75 +1891,125 @@ void renderer::drawWindEffect(const Game& game) {
 #ifdef RENDERER_HAS_SKILLS
     const windstate& wind = game.getskill().getwind();
     if (wind.dir_ == WIND_CALM) return;
-    const Board& b = game.getboard();
+    (void)game.getboard();
+
     const float time = static_cast<float>(GetTime());
     const float dx = wind.dir_ == WIND_EAST ? 1.0f
                    : wind.dir_ == WIND_WEST ? -1.0f : 0.0f;
     const float dy = wind.dir_ == WIND_SOUTH ? 1.0f
                    : wind.dir_ == WIND_NORTH ? -1.0f : 0.0f;
+    // Perpendicular unit vector; "v" offsets measure along it.
     const float nx = -dy, ny = dx;
-    const int style = 2; // Chosen white-wisp style; no droplets or arrowheads.
-    // Long, sparse wisps with layered translucent white strokes.
-    const int laneCount = style == 1 ? 2 : 3;
-    const float length = 46.0f;
-    const float travel = 76.0f;
-    const float alpha = 0.92f;
+    const bool horiz = (dx != 0.0f);
     const Color white = {255,255,255,255};
 
-    // Whole-river strokes cross cell seams instead of resetting as little
-    // droplets in each square. No arrowheads, dots or particle sprites.
-    for (int y = 3; y <= 5; ++y) {
-        for (int lane = 0; lane < laneCount; ++lane) {
-            const int crossLane = lane - laneCount / 2;
-            const float seed = static_cast<float>(lane * 23 + y * 17);
-            const float phase = std::fmod(time * 30.0f + seed, travel) - travel * 0.5f;
-            const float cross = crossLane * 17.0f
-                              + std::sin(time * 1.1f + seed) * 2.0f;
-            // Every river stroke shares a lane. Choose its centre in a water cell
-            // so all four cardinal directions retain a visible, continuous trail.
-            const float cx = dx != 0.0f ? BOARD_X + (dx > 0 ? 4.0f : 2.0f) * CELL
-                                        : BOARD_X + (crossLane == 0 ? 1.5f : 4.5f) * CELL;
-            const float cy = BOARD_Y + (y + 0.5f) * CELL;
-            const float ox = dx != 0.0f ? 0.0f : cross;
-            const float oy = dx != 0.0f ? cross : 0.0f;
-            const float bend = 2.6f;
-            for (int layer = 2; layer >= 0; --layer) {
-                const float width = layer == 2 ? 7.0f : layer == 1 ? 3.4f : 1.25f;
-                const float opacity = layer == 2 ? 0.18f : layer == 1 ? 0.42f : alpha;
-                for (int seg = 0; seg < 10; ++seg) {
-                    const float t0 = static_cast<float>(seg) / 10.0f;
-                    const float t1 = static_cast<float>(seg + 1) / 10.0f;
-                    const float u0 = phase + (t0 - 0.5f) * length;
-                    const float u1 = phase + (t1 - 0.5f) * length;
-                    const float w0 = std::sin(t0 * 3.14159265f) * bend;
-                    const float w1 = std::sin(t1 * 3.14159265f) * bend;
-                    Vector2 a = {cx + dx * u0 + nx * (ox + w0),
-                                 cy + dy * u0 + ny * (oy + w0)};
-                    Vector2 z = {cx + dx * u1 + nx * (ox + w1),
-                                 cy + dy * u1 + ny * (oy + w1)};
-                    // Only draw over water; land and the badge stay clean.
-                    const int gx0 = static_cast<int>((a.x - BOARD_X) / CELL);
-                    const int gy0 = static_cast<int>((a.y - BOARD_Y) / CELL);
-                    const int gx1 = static_cast<int>((z.x - BOARD_X) / CELL);
-                    const int gy1 = static_cast<int>((z.y - BOARD_Y) / CELL);
-                    if (gx0 < 0 || gx0 >= COLS || gy0 < 0 || gy0 >= ROWS ||
-                        gx1 < 0 || gx1 >= COLS || gy1 < 0 || gy1 >= ROWS ||
-                        !b.iswater(gx0, gy0) || !b.iswater(gx1, gy1)) continue;
-                    const float fade = std::sin(t0 * 3.14159265f);
-                    DrawLineEx(a, z, width, Fade(white, opacity * fade));
-                }
-            }
+    // Style B: razor-straight ultra-thin speed lines travelling in staggered
+    // bundles (one long line + one shorter parallel companion line). Pure
+    // straight translation along (dx, dy): no curves, no bending, no sway.
+    // Scissored strictly to the two 2x3 water lakes so the water texture's
+    // ripples stay untouched and wind never draws over land.
+    const int lakeCols[2] = {1, 4};
+    for (int li = 0; li < 2; ++li) {
+        const int lx = BOARD_X + lakeCols[li] * CELL;
+        const int ly = BOARD_Y + 3 * CELL;
+        const int lw = 2 * CELL;
+        const int lh = 3 * CELL;
+        BeginScissorMode(lx, ly, lw, lh);
+
+        const float span = horiz ? static_cast<float>(lw) : static_cast<float>(lh);
+        const float perp = horiz ? static_cast<float>(lh) : static_cast<float>(lw);
+        const int count = 9;
+        const float margin = 18.0f;
+
+        for (int i = 0; i < count; ++i) {
+            const float vFrac = (static_cast<float>(i) + 0.5f) / count;
+            const float v = margin + vFrac * (perp - 2.0f * margin);
+
+            const float lenRnd = std::fmod(static_cast<float>(i * 29 + li * 17), 27.0f) / 27.0f;
+            const float spdRnd = std::fmod(static_cast<float>(i * 19 + li * 11), 25.0f) / 25.0f;
+            const float len = 88.0f + lenRnd * 44.0f;
+            const float speed = 245.0f + spdRnd * 50.0f;
+            const float cycle = span + 2.0f * len + 80.0f;
+            const float phaseSeed = std::fmod(static_cast<float>(i * 53 + li * 31), 101.0f) / 101.0f * cycle;
+            const float p = std::fmod(phaseSeed + time * speed, cycle);
+            const float uHead = p - len - 35.0f;
+            const float uTail = uHead - len;
+
+            // Smooth fade-in / fade-out right at the river banks.
+            float edgeA = (std::min)(uHead + 10.0f, span - uTail + 10.0f) / 22.0f;
+            edgeA = std::max(0.0f, std::min(1.0f, edgeA));
+            if (edgeA <= 0.01f) continue;
+
+            auto mapUV = [&](float u, float vv) -> Vector2 {
+                if (dx > 0.0f)  return {lx + u,        ly + vv};
+                if (dx < 0.0f)  return {lx + lw - u,   ly + vv};
+                if (dy > 0.0f)  return {lx + vv,       ly + u};
+                return               {lx + vv,       ly + lh - u};
+            };
+
+            // Primary crisp straight line.
+            const Vector2 a1 = mapUV(uTail, v), b1p = mapUV(uHead, v);
+            DrawLineEx(a1, b1p, 6.6f, Fade(Color{215,246,255,255}, 0.34f * edgeA));
+            DrawLineEx(a1, b1p, 2.3f, Fade(white, 1.0f * edgeA));
+
+            // Shorter parallel companion line in the same bundle.
+            const float len2 = len * 0.60f;
+            const float uH2 = uHead - len * 0.16f;
+            const float uT2 = uH2 - len2;
+            const float v2 = std::max(8.0f, std::min(perp - 8.0f,
+                v + (vFrac > 0.5f ? -8.0f : 8.0f)));
+            const Vector2 a2 = mapUV(uT2, v2), b2p = mapUV(uH2, v2);
+            DrawLineEx(a2, b2p, 5.6f, Fade(Color{215,246,255,255}, 0.28f * edgeA));
+            DrawLineEx(a2, b2p, 2.0f, Fade(white, 0.95f * edgeA));
         }
+        EndScissorMode();
     }
-    // One quiet compass badge, not a dense overlay across the whole board.
+
+    // High-clarity wind direction badge: deep-teal pill, bright rim, drop shadow,
+    // vector direction arrow icon and clean Segoe UI bold direction name.
+    const char* dirWord = wind.dir_ == WIND_EAST ? "EAST"
+                        : wind.dir_ == WIND_WEST ? "WEST"
+                        : wind.dir_ == WIND_SOUTH ? "SOUTH" : "NORTH";
+    UiFonts& uf = uiFonts();
+    const Font fBold  = uf.bold.texture.id ? uf.bold : GetFontDefault();
+    const float smallSize = 13.5f, boldSize = 21.0f;
+    const Vector2 szSmall = MeasureTextEx(fBold, "WIND", smallSize, 0.8f);
+    const Vector2 szDir   = MeasureTextEx(fBold, dirWord, boldSize, 0.7f);
+
+    const float iconBox = 28.0f, gapIcon = 11.0f, gapTxt = 8.0f;
+    const float contentW = iconBox + gapIcon + szSmall.x + gapTxt + szDir.x;
+    const float pillW = contentW + 30.0f, pillH = 43.0f;
     const float bx = BOARD_X + COLS * CELL * 0.5f;
-    const float by = BOARD_Y + 4 * CELL - 15;
-    const std::string label = std::string("WIND ") + windLabel(wind.dir_);
-    const int tw = pixelTextWidth(label.c_str(), 1);
-    Rectangle badge = {bx - tw * 0.5f - 12, by - 8, tw + 24.0f, 28.0f};
-    DrawRectangleRounded(badge, 0.25f, 6, Fade(Color{69,129,150,255}, 0.80f));
-    DrawRectangleRoundedLines(badge, 0.25f, 6, Fade(white, 0.70f));
-    pixelTextCenter(label.c_str(), static_cast<int>(bx), static_cast<int>(by), 1, C_WHITE);
+    const float by = BOARD_Y + 4 * CELL - 16;
+    Rectangle pill = {bx - pillW * 0.5f, by - pillH * 0.5f, pillW, pillH};
+
+    // Soft drop shadow and crisp light rim.
+    DrawRectangleRounded(Rectangle{pill.x + 2, pill.y + 4, pill.width, pill.height},
+                         0.5f, 16, Fade(Color{22,52,70,255}, 0.32f));
+    DrawRectangleRounded(pill, 0.5f, 16, Color{236,250,255,255});
+    Rectangle inner = {pill.x + 2.5f, pill.y + 2.5f, pill.width - 5.0f, pill.height - 5.0f};
+    DrawRectangleRounded(inner, 0.5f, 16, Color{26,82,108,255});
+
+    // Solid-triangle direction arrow in a compass disc, pointing along (dx, dy).
+    // For EAST (dx=+1, dy=0) tip is strictly to the right of the base.
+    const float ax = pill.x + 17.0f + iconBox * 0.5f - 3.0f;
+    const float ay = by;
+    DrawCircleV(Vector2{ax, ay}, 13.0f, Color{52,120,148,255});
+    const Vector2 tip   = {ax + dx * 9.5f, ay + dy * 9.5f};
+    const Vector2 tailA = {ax - dx * 8.0f, ay - dy * 8.0f};
+    const Vector2 shaftEnd = {ax + dx * 2.0f, ay + dy * 2.0f};
+    const Vector2 b1    = {ax + dx * 1.0f + nx * 6.8f, ay + dy * 1.0f + ny * 6.8f};
+    const Vector2 b2    = {ax + dx * 1.0f - nx * 6.8f, ay + dy * 1.0f - ny * 6.8f};
+    const Color arrowC  = {196,243,255,255};
+    DrawLineEx(tailA, shaftEnd, 3.4f, arrowC);
+    DrawTriangle(tip, b2, b1, arrowC);
+
+    const float tx = ax + iconBox * 0.5f + gapIcon - 4.0f;
+    const Color smallC = {168,230,255,255};
+    DrawTextEx(fBold, "WIND", Vector2{tx, by - szSmall.y * 0.5f - 0.5f},
+               smallSize, 0.8f, smallC);
+    DrawTextEx(fBold, dirWord, Vector2{tx + szSmall.x + gapTxt, by - szDir.y * 0.5f - 1.0f},
+               boldSize, 0.7f, white);
 #else
     (void)game;
 #endif
