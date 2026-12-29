@@ -209,7 +209,7 @@ public:
     void setMousePos(int px, int py);     // Button hover / press feedback
     void playButtonSound(bool back = false); // View-only UI feedback; M = music mute
     void toggleMusic();
-    void adjustMusicVolume(int step);        // Pause menu: 10 percentage points
+    void adjustMusicVolume(int step);        // Accepts +/-1 detent or +/-10 percent
     int musicVolume() const;                 // 0..100, for the pause UI
     bool musicMuted() const;                 // Button caption / unavailable audio
     // [Compat] Controller v3 pushes its own UI state once per frame.

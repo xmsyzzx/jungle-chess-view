@@ -700,7 +700,10 @@ void renderer::toggleMusic() {
 void renderer::adjustMusicVolume(int step) {
 #ifdef RENDERER_AUDIO_ON
     if (step > 0 && musicMuted_) toggleMusic(); // Raising volume audibly restores music.
-    musicVolume_ += step * 10;
+    // Controller v7 passes percentage points (+/-10); older integrations pass
+    // detents (+/-1). Accept both conventions without ever adding 100 per click.
+    const int delta = (step >= -1 && step <= 1) ? step * 10 : step;
+    musicVolume_ += delta;
     if (musicVolume_ < 0) musicVolume_ = 0;
     if (musicVolume_ > 100) musicVolume_ = 100;
     for (int i = 0; i < 4; ++i) if (musicOK_[i])
