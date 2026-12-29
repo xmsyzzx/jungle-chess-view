@@ -117,6 +117,13 @@ void GameController::inputPhase() {
         return;   // 菜单页 ESC 不做处理（B 的菜单没有 ESC 约定）
     }
 
+    // F11 全屏切换（B 的 v21 约定：View 负责等比缩放绘制，C 负责路由按键与输入）
+    // 放在键位表之前，菜单/暂停/对局任意页面都可直接切换
+    if (IsKeyPressed(KEY_F11)) {
+        renderer_.toggleFullscreen();
+        return;
+    }
+
     // 数据驱动的键位表：{按键, 动作函数}——加快捷键 = 加一行
     static const struct hotkey { int key; void (GameController::*fn)(); } HOTKEYS[] = {
         { KEY_R,     &GameController::restartRound },
@@ -135,7 +142,11 @@ void GameController::inputPhase() {
     }
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        handleClick(GetMouseX(), GetMouseY());
+        // 全屏下窗口尺寸变化，但 View 的 hit*Button 与 pixelToCell 仍使用
+        // 1000x900 逻辑坐标：先做窗口→逻辑换算，再交点击路由入口。
+        int lx = 0, ly = 0;
+        renderer_.windowToLogical(GetMouseX(), GetMouseY(), lx, ly);
+        handleClick(lx, ly);
     }
 }
 
@@ -175,6 +186,8 @@ void GameController::movePhase() {
 // 相 3：推送界面状态。Controller 主动推、View 只读不回传。
 // ------------------------------------------------------------
 void GameController::uiPhase() {
+    // 传原始窗口坐标：新版 renderer::setMousePos 内部已调用 windowToLogical，
+    // 此处不可提前换算，否则悬停坐标会被转换两次。
     renderer_.setMousePos(GetMouseX(), GetMouseY());      // 按钮悬停/按下反馈
     renderer_.setshopinfo(points_, unlocked_, equipped_);  // 商店条（v16）
     renderer_.setChristmasSkin(equipped_);                 // 皮肤开关归 Controller
