@@ -1897,69 +1897,31 @@ void renderer::drawWindEffect(const Game& game) {
                    : wind.dir_ == WIND_WEST ? -1.0f : 0.0f;
     const float dy = wind.dir_ == WIND_SOUTH ? 1.0f
                    : wind.dir_ == WIND_NORTH ? -1.0f : 0.0f;
-    const float nx = -dy, ny = dx;
-    const int style = 2; // Chosen white-wisp style; no droplets or arrowheads.
-    // Long, sparse wisps with layered translucent white strokes.
-    const int laneCount = style == 1 ? 2 : 3;
-    const float length = 46.0f;
-    const float travel = 76.0f;
-    const float alpha = 0.92f;
-    const Color white = {255,255,255,255};
-
-    // Whole-river strokes cross cell seams instead of resetting as little
-    // droplets in each square. No arrowheads, dots or particle sprites.
-    for (int y = 3; y <= 5; ++y) {
-        for (int lane = 0; lane < laneCount; ++lane) {
-            const int crossLane = lane - laneCount / 2;
-            const float seed = static_cast<float>(lane * 23 + y * 17);
-            const float phase = std::fmod(time * 30.0f + seed, travel) - travel * 0.5f;
-            const float cross = crossLane * 17.0f
-                              + std::sin(time * 1.1f + seed) * 2.0f;
-            // Every river stroke shares a lane. Choose its centre in a water cell
-            // so all four cardinal directions retain a visible, continuous trail.
-            const float cx = dx != 0.0f ? BOARD_X + (dx > 0 ? 4.0f : 2.0f) * CELL
-                                        : BOARD_X + (crossLane == 0 ? 1.5f : 4.5f) * CELL;
-            const float cy = BOARD_Y + (y + 0.5f) * CELL;
-            const float ox = dx != 0.0f ? 0.0f : cross;
-            const float oy = dx != 0.0f ? cross : 0.0f;
-            const float bend = 2.6f;
-            for (int layer = 2; layer >= 0; --layer) {
-                const float width = layer == 2 ? 7.0f : layer == 1 ? 3.4f : 1.25f;
-                const float opacity = layer == 2 ? 0.18f : layer == 1 ? 0.42f : alpha;
-                for (int seg = 0; seg < 10; ++seg) {
-                    const float t0 = static_cast<float>(seg) / 10.0f;
-                    const float t1 = static_cast<float>(seg + 1) / 10.0f;
-                    const float u0 = phase + (t0 - 0.5f) * length;
-                    const float u1 = phase + (t1 - 0.5f) * length;
-                    const float w0 = std::sin(t0 * 3.14159265f) * bend;
-                    const float w1 = std::sin(t1 * 3.14159265f) * bend;
-                    Vector2 a = {cx + dx * u0 + nx * (ox + w0),
-                                 cy + dy * u0 + ny * (oy + w0)};
-                    Vector2 z = {cx + dx * u1 + nx * (ox + w1),
-                                 cy + dy * u1 + ny * (oy + w1)};
-                    // Only draw over water; land and the badge stay clean.
-                    const int gx0 = static_cast<int>((a.x - BOARD_X) / CELL);
-                    const int gy0 = static_cast<int>((a.y - BOARD_Y) / CELL);
-                    const int gx1 = static_cast<int>((z.x - BOARD_X) / CELL);
-                    const int gy1 = static_cast<int>((z.y - BOARD_Y) / CELL);
-                    if (gx0 < 0 || gx0 >= COLS || gy0 < 0 || gy0 >= ROWS ||
-                        gx1 < 0 || gx1 >= COLS || gy1 < 0 || gy1 >= ROWS ||
-                        !b.iswater(gx0, gy0) || !b.iswater(gx1, gy1)) continue;
-                    const float fade = std::sin(t0 * 3.14159265f);
-                    DrawLineEx(a, z, width, Fade(white, opacity * fade));
-                }
-            }
+    // 波纹（ripple rings）：以水面格为中心的同心圆涟漪，随风向缓缓漂移、
+    // 扩散后消隐。白色高对比，只在水面上出现，不参与移动与输入。
+    const Color foam = {242,250,255,255};
+    const float period = 2.1f;   // 每圈扩散周期（秒）
+    const float maxR   = 13.0f;  // 最大涟漪半径（像素）
+    for (int gy = 3; gy <= 5; ++gy) {
+        for (int gx = 0; gx < COLS; ++gx) {
+            if (!b.iswater(gx, gy)) continue;
+            if ((gx * 7 + gy * 11) % 3 != 0) continue;   // 稀疏采样，不铺满
+            const float cx = BOARD_X + (gx + 0.5f) * CELL;
+            const float cy = BOARD_Y + (gy + 0.5f) * CELL;
+            const float seed = static_cast<float>((gx * 31 + gy * 17) % 10) / 10.0f;
+            const float ph = std::fmod(time / period + seed, 1.0f);  // 0..1
+            const float r = 2.0f + ph * maxR;
+            const float a = (1.0f - ph) * 0.80f;
+            const float ox = dx * ph * 5.0f, oy = dy * ph * 5.0f;
+            const Vector2 c = {cx + ox, cy + oy};
+            // 外圈 + 内圈两层同心圆，粗细用环带保证 1 帧内清晰可见
+            DrawRing(c, r - 1.4f, r + 0.4f, 0, 360, 40, Fade(foam, a));
+            DrawRing(c, r * 0.60f - 1.0f, r * 0.60f + 0.4f, 0, 360, 32,
+                     Fade(foam, a * 0.72f));
         }
     }
-    // One quiet compass badge, not a dense overlay across the whole board.
-    const float bx = BOARD_X + COLS * CELL * 0.5f;
-    const float by = BOARD_Y + 4 * CELL - 15;
-    const std::string label = std::string("WIND ") + windLabel(wind.dir_);
-    const int tw = pixelTextWidth(label.c_str(), 1);
-    Rectangle badge = {bx - tw * 0.5f - 12, by - 8, tw + 24.0f, 28.0f};
-    DrawRectangleRounded(badge, 0.25f, 6, Fade(Color{69,129,150,255}, 0.80f));
-    DrawRectangleRoundedLines(badge, 0.25f, 6, Fade(white, 0.70f));
-    pixelTextCenter(label.c_str(), static_cast<int>(bx), static_cast<int>(by), 1, C_WHITE);
+    // 风向徽章已移入右侧技能卡（drawSkillStatus 内的深色高对比徽章），
+    // 棋盘上不再叠放任何提示框。
 #else
     (void)game;
 #endif
@@ -2164,13 +2126,29 @@ void renderer::drawSkillStatus(const Game& game) {
         }
     }
     const windstate& wind = game.getskill().getwind();
-    const std::string wl = windLabel(wind.dir_);
-    pixelText(wl.c_str(), x + 11, y + 85, 1, C_TEXT);
-    const Color fav = wind.favor_ == WS_RED ? C_RED
-                    : wind.favor_ == WS_BLUE ? C_BLUE : C_GOLD;
-    pixelText(windSideLabel(wind.favor_), x + 131, y + 85, 1, fav);
+    // 风向徽章（从棋盘中央移入技能卡）：深色底 + 白字，与奶白卡片强对比；
+    // 有风时深藏青底，无风时置灰，助益方与剩余回合用亮色小签区分。
+    const bool calm = (wind.dir_ == WIND_CALM);
+    Rectangle wb = { (float)(x + 6), (float)(y + 78), (float)(w - 12), 23.0f };
+    DrawRectangleRounded(wb, 0.24f, 6,
+                         calm ? Color{141,133,120,255} : Color{23,60,89,255});
+    DrawRectangleRoundedLines(wb, 0.24f, 6,
+                              calm ? Fade(Color{255,255,255,255}, 0.45f)
+                                   : Color{255,255,255,235});
+    const std::string wt = std::string("WIND ") + windLabel(wind.dir_);
+    pixelText(wt.c_str(), x + 17, y + 82, 2, C_WHITE);
+    const Color favFill = wind.favor_ == WS_RED ? Color{235,110,96,255}
+                        : wind.favor_ == WS_BLUE ? Color{96,168,235,255}
+                                                 : Color{240,190,80,255};
+    const char* fs = windSideLabel(wind.favor_);
+    const int fsW = pixelTextWidth(fs, 1);
+    const int chipX = x + 17 + static_cast<int>(pixelTextWidth(wt.c_str(), 2)) + 10;
+    DrawRectangleRounded(Rectangle{ (float)chipX, (float)(y + 84),
+                                    (float)(fsW + 10), 13.0f }, 0.5f, 4, favFill);
+    pixelText(fs, chipX + 5, y + 86, 1, C_WHITE);
     const std::string turns = std::to_string(wind.turnsleft_) + " TURNS";
-    pixelText(turns.c_str(), x + 205, y + 85, 1, C_TEXT);
+    pixelText(turns.c_str(), x + w - 17 - pixelTextWidth(turns.c_str(), 1),
+              y + 86, 1, Fade(C_WHITE, 0.92f));
 #else
     pixelText("_", x + 46, cy - 1, 3, C_MUTED);
     pixelText("_", x + 200, cy - 1, 3, C_MUTED);
