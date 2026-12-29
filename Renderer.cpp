@@ -1110,7 +1110,9 @@ void renderer::drawTerrainCell(const Board& board, int x, int y) {
             const int shift = step * (CELL / 9);
             for (int i = 0; i < 101; ++i) {
                 const RippleRun& run = RIPPLE_RUNS[i];
-                const Color white = C_WHITE; // opaque pure white, 1px tall
+                // Soft white (~55% over the water blue), opaque so raylib's
+                // alpha blending cannot turn the stroke grey.
+                const Color white = Color{212,234,249,255};
                 for (int tile = 0; tile < 2; ++tile) {
                     const int rx = run.x - shift + tile * CELL;
                     const int x0 = rx < 0 ? 0 : rx;
