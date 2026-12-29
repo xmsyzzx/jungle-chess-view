@@ -209,6 +209,8 @@ public:
     // are owned by the Controller (same rule as the five status buttons).
     static bool hitRedeemButton(int px, int py);
     static bool hitSkinButton(int px, int py);
+    // In-card SHIELD (628,222,264,32) in logical coordinates. Controller actions.
+    static bool hitShieldButton(int px, int py);
 
     // ---- Presentation state fed by the Controller (never written to Model) ----
     void setSelection(int x, int y,

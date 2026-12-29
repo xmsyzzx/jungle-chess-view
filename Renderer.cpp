@@ -102,6 +102,8 @@ bool inButton(const StatusButton& b, int px, int py) {
 const int SHOP_COST = 3;      // games / points needed to redeem the skin
 const StatusButton SHOP_REDEEM = { 700, 740, 130, 44, "REDEEM" };
 const StatusButton SHOP_SKIN   = { 846, 740,  94, 44, "SKIN"   };
+// In-card skill action; logical bounds must match GameController's shield hit box.
+const StatusButton SHIELD_BTN  = { 628, 222, 264, 32, "SHIELD" };
 
 // v17: main-menu layout (1000x900 window). Everything is centred on x=500.
 // Title card 400..600 wide, big type, soft shadows, same palette as the board.
@@ -621,25 +623,19 @@ bool renderer::shouldClose() const {
 void renderer::toggleFullscreen() {
 #ifdef RENDERER_USE_RAYLIB
     if (!inited_) return;
-    // Borderless fullscreen keeps the logical canvas unchanged and avoids an
-    // exclusive display-mode switch. Restore the original size before leaving.
-    if (IsWindowState(FLAG_BORDERLESS_WINDOWED)) {
-        ClearWindowState(FLAG_BORDERLESS_WINDOWED);
+    // Raylib's desktop helper matches the monitor's mode and saves/restores
+    // window position. Do not treat its flag as a setter for a fullscreen state.
+    ToggleBorderlessWindowed();
+    if (!isFullscreen()) {
         SetWindowSize(WINDOW_W, WINDOW_H);
         SetWindowPosition(40, 40);
-    } else {
-        const int monitor = GetCurrentMonitor();
-        SetWindowSize(GetMonitorWidth(monitor), GetMonitorHeight(monitor));
-        SetWindowPosition(GetMonitorPosition(monitor).x,
-                          GetMonitorPosition(monitor).y);
-        SetWindowState(FLAG_BORDERLESS_WINDOWED);
     }
 #endif
 }
 
 bool renderer::isFullscreen() const {
 #ifdef RENDERER_USE_RAYLIB
-    return inited_ && IsWindowState(FLAG_BORDERLESS_WINDOWED);
+    return inited_ && IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
 #else
     return false;
 #endif
@@ -664,8 +660,9 @@ void renderer::windowToLogical(int sx, int sy, int& lx, int& ly) const {
                                    static_cast<float>(GetScreenHeight()) / WINDOW_H);
     const float ox = (GetScreenWidth() - WINDOW_W * scale) * 0.5f;
     const float oy = (GetScreenHeight() - WINDOW_H * scale) * 0.5f;
-    lx = static_cast<int>((sx - ox) / scale);
-    ly = static_cast<int>((sy - oy) / scale);
+    // Floor before int conversion so letterbox margins stay outside the button.
+    lx = static_cast<int>(std::floor((sx - ox) / scale));
+    ly = static_cast<int>(std::floor((sy - oy) / scale));
 #else
     lx = sx;
     ly = sy;
@@ -701,6 +698,7 @@ bool renderer::hitUndoButton(int px, int py)    { return inButton(STATUS_BTNS[SB
 bool renderer::hitAiButton(int px, int py)      { return inButton(STATUS_BTNS[SB_AI], px, py); }
 bool renderer::hitRedeemButton(int px, int py)  { return inButton(SHOP_REDEEM, px, py); }
 bool renderer::hitSkinButton(int px, int py)    { return inButton(SHOP_SKIN, px, py); }
+bool renderer::hitShieldButton(int px, int py)  { return inButton(SHIELD_BTN, px, py); }
 
 // v17: menu hit tests (pure geometry, no side effects). The Controller decides
 // what each button does; the View only reports which rectangle was clicked.
@@ -838,6 +836,7 @@ void renderer::updateButtonFeedback(int page) {
         button = hitGameMenu(mouseX_, mouseY_);
         for (int i = 0; i < 5; ++i) button = button || inButton(STATUS_BTNS[i], mouseX_, mouseY_);
         button = button || hitRedeemButton(mouseX_, mouseY_) || hitSkinButton(mouseX_, mouseY_);
+        button = button || hitShieldButton(mouseX_, mouseY_);
     } else if (page == MENU_TITLE) {
         button = hitMenuStart(mouseX_, mouseY_) || hitMenuSkinNormal(mouseX_, mouseY_)
               || hitMenuSkinXmas(mouseX_, mouseY_) || hitMenuQuit(mouseX_, mouseY_);
@@ -1912,8 +1911,41 @@ void renderer::drawSkillStatus(const Game& game) {
     Rectangle card = { (float)x, (float)y, (float)w, 139.0f };
     DrawRectangleRounded(card, 0.06f, 6, fill);
     DrawRectangleRoundedLines(card, 0.06f, 6, edge);
-    pixelText("SKILLS LEFT", x + 10, y + 9, 1, lab);
-    pixelText("1 SHIELD / 2 POWER", x + 10, y + 22, 1, C_TEXT);
+    // Keep the keys in the card alongside the click target. The action arm,
+    // legality, cost and cast live in Controller/Model, not in this drawing.
+    pixelText("SKILLS LEFT", x + 10, y + 6, 1, lab);
+    const bool hover = inButton(SHIELD_BTN, mouseX_, mouseY_);
+    const bool active = skillArmed_ == 1;
+    const bool held = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON);
+    bool disabled = false;
+#ifdef RENDERER_HAS_SKILLS
+    disabled = game.usesleft(game.getcurrentside()) <= 0;
+#endif
+    const int dx = held ? 1 : 0;
+    const int dy = held ? 2 : 0;
+    Rectangle btn = { (float)SHIELD_BTN.x, (float)SHIELD_BTN.y,
+                      (float)SHIELD_BTN.w, (float)SHIELD_BTN.h };
+    Rectangle pressed = { btn.x + dx, btn.y + dy, btn.width, btn.height };
+    if (!disabled) {
+        const Color tone = active ? Color{231,196,128,255}
+                          : (hover ? Color{246,231,197,255} : Color{234,224,203,255});
+        DrawRectangleRounded(pressed, 0.30f, 8, tone);
+        drawButtonSkin(SHIELD_BTN.x + dx, SHIELD_BTN.y + dy,
+                       SHIELD_BTN.w, SHIELD_BTN.h, held, shopSkinOn_);
+        if (active) DrawRectangleRounded(pressed, 0.30f, 8, Fade(C_GOLD, 0.22f));
+        DrawRectangleRoundedLines(pressed, 0.30f, 8,
+                                  active ? Color{151,103,42,255}
+                                  : (hover ? C_TEXT : Color{177,159,125,255}));
+    }
+    if (disabled) DrawRectangleRounded(btn, 0.30f, 8, Color{238,234,223,255});
+    DrawRectangleRoundedLines(btn, 0.30f, 8,
+                              disabled ? C_FRAME : (active ? Color{151,103,42,255} : edge));
+    const std::string caption = disabled ? "SHIELD: NO USES LEFT"
+                              : (active ? "SHIELD: CANCEL"
+                                        : std::string(SHIELD_BTN.label) + "  [1]");
+    pixelTextCenter(caption.c_str(), SHIELD_BTN.x + SHIELD_BTN.w / 2,
+                    SHIELD_BTN.y + (SHIELD_BTN.h - 14) / 2 + dy, 2,
+                    disabled ? C_MUTED : C_TEXT);
 
     const int cy = y + 51;
     DrawRectangle(x + 92, cy - 8, 1, 27, edge);
