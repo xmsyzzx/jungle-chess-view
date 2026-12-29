@@ -4,7 +4,7 @@
 //   菜单：鼠标 → handleMenuClick → startRound(定人机模式)
 //   对局：出招者(人类/电脑) → movePhase → doTryMove → game_.trymove(改数据)
 //         → game_.checkwin / switchturn → renderer_.render(game_)（刷新）
-//   技能：1/2 键瞄准 → 点己方兽 → game_.useskill（校验全在 Model）
+//   技能：右侧技能卡按钮 / 1、2 键瞄准 → 点己方兽 → game_.useskill（校验全在 Model）
 //   暂停：冻结棋盘与 AI → renderMenu(MENU_PAUSE) → 继续/回主菜单/音量
 // ============================================================
 #include "GameController.h"
@@ -48,6 +48,20 @@ namespace {
 
     // 电脑"困死"看门狗阈值：2 × AI 思考冷却(60 帧) = 120 帧仍不出手 → 判负
     const int STUCK_LIMIT_FRAMES = 120;
+
+    // ---- 棋盘右侧技能卡里的「金钟罩」按钮（1000x900 逻辑坐标）----
+    // 对应 Renderer.cpp::drawSkillStatus 的技能卡 (x=618, y=208, w=284, h=139)，
+    // 占据原来 "1 SHIELD / 2 POWER" 提示行：B 把可视化按钮画在这个矩形里，
+    // C 负责命中与动作。按钮与 1 键共用 armShield()，不复制任何技能逻辑。
+    // 若 B 后续把命中检测收进 Renderer.h（如 hitShieldButton），此处换成该调用即可。
+    const int SHIELD_BTN_X = 628;
+    const int SHIELD_BTN_Y = 222;
+    const int SHIELD_BTN_W = 264;
+    const int SHIELD_BTN_H = 32;
+    bool hitShieldButton(int px, int py) {
+        return px >= SHIELD_BTN_X && px < SHIELD_BTN_X + SHIELD_BTN_W
+            && py >= SHIELD_BTN_Y && py < SHIELD_BTN_Y + SHIELD_BTN_H;
+    }
 }
 
 GameController::GameController(game& g, renderer& r)
@@ -249,6 +263,10 @@ void GameController::handleClick(int mouseX, int mouseY) {
     // —— 棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
     if (phase_ != PHASE_PLAYING) return;
 
+    // —— 棋盘右侧技能卡的「金钟罩」可视化按钮：点一下 = 进入瞄准（与 1 键等价）——
+    // 命中后直接 return，避免同一次点击继续穿透到棋盘逻辑
+    if (hitShieldButton(mouseX, mouseY)) { armShield(); return; }
+
     int gx, gy;
     if (!renderer::pixelToCell(mouseX, mouseY, gx, gy)) return;  // 棋盘外忽略
 
@@ -296,7 +314,7 @@ void GameController::handleMenuClick(int mouseX, int mouseY) {
 }
 
 // ============================================================
-//  技能释放：1/2 键瞄准，点己方活兽施放
+//  技能释放：右侧技能卡按钮 / 1、2 键瞄准，点己方活兽施放
 //  合法性 / 次数 / 同兽重复挂同类 buff 的校验全部在 Model（useskill），
 //  Controller 只负责把"用户的意图"送到，失败了静默解除瞄准。
 // ============================================================
