@@ -117,12 +117,9 @@ void GameController::inputPhase() {
         return;   // 菜单页 ESC 不做处理（B 的菜单没有 ESC 约定）
     }
 
-    // F11 全屏切换（B 的 v21 约定：View 负责等比缩放绘制，C 负责路由按键与输入）
-    // 放在键位表之前，菜单/暂停/对局任意页面都可直接切换
-    if (IsKeyPressed(KEY_F11)) {
-        renderer_.toggleFullscreen();
-        return;
-    }
+    // 全屏/最大化交给系统窗口右上角的最大化按钮，不再占用 F11：
+    // View 以 FLAG_WINDOW_RESIZABLE 建窗，raylib 随系统缩放同步窗口尺寸，
+    // hit*Button / pixelToCell 与 windowToLogical 自动保持逻辑坐标对齐。
 
     // 数据驱动的键位表：{按键, 动作函数}——加快捷键 = 加一行
     static const struct hotkey { int key; void (GameController::*fn)(); } HOTKEYS[] = {

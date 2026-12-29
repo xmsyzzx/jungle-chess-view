@@ -549,6 +549,11 @@ void renderer::unloadTextures() {
 void renderer::init() {
     if (inited_) return;
 #ifdef RENDERER_USE_RAYLIB
+    // Enable the standard title-bar maximize box (WS_MAXIMIZEBOX / GLFW_RESIZABLE)
+    // so fullscreen is handled by the OS window button next to minimize/close.
+    // raylib updates GetScreenWidth/Height on maximize; presentCanvas() and
+    // windowToLogical() scale the 1000x900 logical canvas to fit automatically.
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(WINDOW_W, WINDOW_H, "Jungle Chess - View (Renderer)");
     SetTargetFPS(60);
     pauseFrame_ = LoadRenderTexture(WINDOW_W, WINDOW_H);
@@ -1674,6 +1679,12 @@ void renderer::drawStatusButtons() {
                         b.y + (b.h - 14) / 2 + pressOffset, 2,
                         disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
 
+        // Keyboard shortcut corner badge (matches GameController::HOTKEYS).
+        // Same pixel font and warm palette; no layout or style change.
+        static const char* KEY_HINT[5] = { "S", "L", "R", "U", "N" };
+        pixelText(KEY_HINT[i], b.x + b.w - 9, b.y + 3, 1,
+                  Fade(C_TEXT, disabled ? 0.30f : 0.62f));
+
         // Small circular arrow hints on both sides of RESTART
         if (i == SB_RESTART) {
             for (int s = -1; s <= 1; s += 2) {
@@ -1753,6 +1764,8 @@ void renderer::drawShopBar() {
         pixelTextCenter(caption.c_str(), b.x + b.w / 2,
                         b.y + (b.h - 14) / 2, 2,
                         disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
+        if (i == 1 && !disabled)
+            pixelText("X", b.x + b.w - 9, b.y + 3, 1, Fade(C_TEXT, 0.62f));
     }
 
     // A few faint snow dots when equipped (decoration only, no animation state)

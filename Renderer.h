@@ -137,10 +137,13 @@ public:
     void shutdown();
     bool shouldClose() const;
 
-    // ---- Fullscreen presentation (B: scale/draw, C: route F11 and input) ----
-    // The logical UI remains 1000x900. These functions do not change Model,
-    // page, hit rectangles, or Controller state. C must call windowToLogical()
-    // for every raw mouse coordinate, including hover.
+    // ---- Window scaling (system maximize button, no fullscreen hotkey) ----
+    // init() sets FLAG_WINDOW_RESIZABLE so the OS title bar has minimize /
+    // maximize / close. The logical UI stays 1000x900; presentCanvas() and
+    // windowToLogical() scale/transform automatically when maximized.
+    // toggleFullscreen()/isFullscreen() are retained for API compatibility
+    // but are no longer bound to any key. C must call windowToLogical() for
+    // raw click coordinates; setMousePos() already transforms hover internally.
     void toggleFullscreen();
     bool isFullscreen() const;
     void windowToLogical(int sx, int sy, int& lx, int& ly) const;
