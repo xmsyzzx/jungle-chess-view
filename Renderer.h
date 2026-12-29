@@ -46,9 +46,8 @@
 //       and reports which menu button was hit. ESC in-game returns to the menu.
 //  v18  Menu restyle: warm orange pixel-art look. The original animal head
 //       textures sit above the centred JUNGLE CHESS title; every button moves
-//       to the bottom of the window. Buttons are hard-edged pixel panels;
-//       v24 replaces the 5x7 pixel glyph alphabet with raylib's standard
-//       readable English font (DrawText / MeasureText) across the whole UI.
+//       to the bottom of the window. v23 uses clean Segoe UI sans-serif text
+//       (normal readable English font) and hard-edged pixel panels.
 //      setskillarmed(-1/1/2) is the presentation-only hand-off for C.
 //      Keep A's skill.h beside the other Model headers when using that branch.
 //  v22  The right-side skill card gains clickable SHIELD / POWER buttons;

@@ -230,24 +230,156 @@ const Color M_PEACH     = {255,234,201,255};
 const Color M_CREAM     = {255,249,224,255};
 const Color M_TEXT      = {145, 96, 70,255};
 
-// Readable standard English typography for the whole UI.
-// The old 5x7 pixel bitmap alphabet was replaced by raylib's built-in normal
-// font (DrawText / MeasureText), while keeping the same helper names, coordinates
-// and layout so buttons, badges and panels stay in their original positions.
-int uiFontSize(int scale) {
-    if (scale <= 1) return 12;
-    if (scale == 2) return 18;
-    return 9 * scale;      // 3 -> 27, 4 -> 36, 6 -> 54
+// 5x7 bitmap alphabet. The menu needs no external font: each set bit is one
+// deliberately square pixel, at every size from tiny hints to the title.
+const unsigned int PIXEL_GLYPHS[48][7] = {
+    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
+    {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
+    {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
+    {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17},
+    {14, 4, 4, 4, 4, 4,14}, { 7, 2, 2, 2,18,18,12},
+    {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17},
+    {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16},
+    {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17},
+    {15,16,16,14, 1, 1,30}, {31, 4, 4, 4, 4, 4, 4},
+    {17,17,17,17,17,17,14}, {17,17,17,17,17,10, 4},
+    {17,17,17,21,21,21,10}, {17,17,10, 4,10,17,17},
+    {17,17,10, 4, 4, 4, 4}, {31, 1, 2, 4, 8,16,31},
+    {14,17,19,21,25,17,14}, { 4,12, 4, 4, 4, 4,14},
+    {14,17, 1, 2, 4, 8,31}, {30, 1, 1,14, 1, 1,30},
+    { 2, 6,10,18,31, 2, 2}, {31,16,16,30, 1, 1,30},
+    {14,16,16,30,17,17,14}, {31, 1, 2, 4, 8, 8, 8},
+    {14,17,17,14,17,17,14}, {14,17,17,15, 1, 1,14},
+    { 0, 0, 0,31, 0, 0, 0}, // 36: -
+    { 0, 0, 0, 0, 0,12,12}, // 37: .
+    { 0,12,12, 0,12,12, 0}, // 38: :
+    { 1, 1, 2, 4, 8,16,16}, // 39: /
+    { 0, 4, 4,31, 4, 4, 0}, // 40: +
+    { 4, 4, 4, 4, 4, 0, 4}, // 41: !
+    {14,17, 1, 2, 4, 0, 4}, // 42: ?
+    { 8, 4, 2, 1, 2, 4, 8}, // 43: >
+    { 0, 0, 0, 0, 0, 0, 0}, // 44: space / unsupported
+    {16,16,16,16,16,16,16}, // 45: = (calm wind)
+    { 2, 4, 8,16, 8, 4, 2}, // 46: < (west wind)
+    { 0, 0,31, 0, 0, 0, 0}  // 47: underscore / unavailable marker
+};
+
+// v23: the whole UI uses the clean system sans-serif from the HTML prototype
+// (Segoe UI), not the 5x7 bitmap font. Scale 1 -> 12px regular, scale >= 2 ->
+// bold 18px/27px/54px. Mipmaps + trilinear keep small labels crisp.
+struct UiFonts { Font reg = { 0 }; Font bold = { 0 }; bool tried = false; };
+static UiFonts& uiFonts() {
+    static UiFonts uf;
+    if (!uf.tried) {
+        uf.tried = true;
+        uf.reg  = LoadFontEx("C:/Windows/Fonts/segoeui.ttf", 64, nullptr, 0);
+        uf.bold = LoadFontEx("C:/Windows/Fonts/segoeuib.ttf", 64, nullptr, 0);
+        if (uf.reg.texture.id) {
+            GenTextureMipmaps(&uf.reg.texture);
+            SetTextureFilter(uf.reg.texture, TEXTURE_FILTER_TRILINEAR);
+        }
+        if (uf.bold.texture.id) {
+            GenTextureMipmaps(&uf.bold.texture);
+            SetTextureFilter(uf.bold.texture, TEXTURE_FILTER_TRILINEAR);
+        }
+    }
+    return uf;
+}
+static float uiFontSize(int scale) {
+    return scale <= 1 ? 12.0f : (float)(scale * 9);
+}
+static const float UI_SPACING = 0.45f;
+
+static int uiTextWidth(const char* text, int size) {
+    if (!text || !*text) return 0;
+    UiFonts& uf = uiFonts();
+    Font f = (size >= 16 && uf.bold.texture.id) ? uf.bold : uf.reg;
+    if (f.texture.id == 0) return (int)std::string(text).size() * size / 2;
+    return (int)MeasureTextEx(f, text, (float)size, 0.35f).x;
+}
+static void uiText(const char* text, int x, int y, int size, Color color) {
+    if (!text) return;
+    UiFonts& uf = uiFonts();
+    Font f = (size >= 16 && uf.bold.texture.id) ? uf.bold : uf.reg;
+    if (f.texture.id != 0) {
+        DrawTextEx(f, text, Vector2{(float)x, (float)y}, (float)size, 0.35f, color);
+    } else {
+        DrawTextEx(GetFontDefault(), text, Vector2{(float)x, (float)y},
+                   (float)size, 0.0f, color);
+    }
 }
 
 int pixelTextWidth(const char* text, int scale) {
     if (!text || !*text || scale <= 0) return 0;
-    return MeasureText(text, uiFontSize(scale));
+    UiFonts& uf = uiFonts();
+    Font f = (scale >= 2 && uf.bold.texture.id) ? uf.bold : uf.reg;
+    if (f.texture.id == 0) {
+        const int n = (int)std::string(text).size();
+        return (n * 7 - 1) * scale;
+    }
+    return (int)MeasureTextEx(f, text, uiFontSize(scale), UI_SPACING).x;
 }
 
 void pixelText(const char* text, int x, int y, int scale, Color color) {
+    UiFonts& uf = uiFonts();
+    Font f = (scale >= 2 && uf.bold.texture.id) ? uf.bold : uf.reg;
+    if (f.texture.id != 0) {
+        DrawTextEx(f, text, Vector2{(float)x, (float)y},
+                   uiFontSize(scale), UI_SPACING, color);
+        return;
+    }
     if (!text || scale <= 0) return;
-    DrawText(text, x, y, uiFontSize(scale), color);
+    for (const char* p = text; *p; ++p, x += scale * 7) {
+        char c = *p;
+        const bool southArrow = (c == 'v');
+        int idx = 44;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        if (c >= 'A' && c <= 'Z') idx = c - 'A';
+        else if (c >= '0' && c <= '9') idx = c - '0' + 26;
+        else if (c == '-') idx = 36;
+        else if (c == '.') idx = 37;
+        else if (c == ':') idx = 38;
+        else if (c == '/') idx = 39;
+        else if (c == '+') idx = 40;
+        else if (c == '!') idx = 41;
+        else if (c == '?') idx = 42;
+        else if (c == '>') idx = 43;
+        else if (c == '=') idx = 45;
+        else if (c == '<') idx = 46;
+        else if (c == '_') idx = 47;
+        else if (c == '^') { // North arrow; no extra glyph array is needed.
+            DrawRectangle(x + 2 * scale, y, scale, 3 * scale, color);
+            DrawRectangle(x + scale, y + scale, 3 * scale, scale, color);
+            DrawRectangle(x, y + 2 * scale, 5 * scale, scale, color);
+            continue;
+        }
+        else if (southArrow) { // South arrow; keep normal "V" as a letter.
+            DrawRectangle(x + 2 * scale, y + 4 * scale, scale, 3 * scale, color);
+            DrawRectangle(x + scale, y + 5 * scale, 3 * scale, scale, color);
+            DrawRectangle(x, y + 4 * scale, 5 * scale, scale, color);
+            continue;
+        }
+        else if (c == '%') {
+            // Compact percent sign; glyphs above remain fixed at 5x7 pixels.
+            DrawRectangle(x + scale, y, scale, scale, color);
+            for (int i = 0; i < 5; ++i)
+                DrawRectangle(x + (4 - i) * scale, y + (i + 1) * scale,
+                              scale, scale, color);
+            DrawRectangle(x + 3 * scale, y + 6 * scale, scale, scale, color);
+            continue;
+        }
+        for (int row = 0; row < 7; ++row) {
+            for (int col = 0; col < 5; ++col) {
+                if (PIXEL_GLYPHS[idx][row] & (1u << (4 - col))) {
+                    // A complete second pixel column/row makes strokes solid and
+                    // bold. Integer coordinates keep the pixel grid perfectly crisp.
+                    DrawRectangle(x + col * scale, y + row * scale,
+                                  scale + 1, scale + 1, color);
+                }
+            }
+        }
+    }
 }
 
 void pixelTextCenter(const char* text, int cx, int y, int scale, Color color) {
@@ -912,7 +1044,7 @@ void renderer::drawFallbackTerrain(int px, int py, int kind) {
 }
 
 // ------------------------------------------------------------
-//  One terrain cell: texture + procedural ripples / grass / trap / den
+//  One terrain cell: texture + scrolling ripple overlay / grass / trap / den
 // ------------------------------------------------------------
 void renderer::drawTerrainCell(const Board& board, int x, int y) {
     int px, py;
@@ -1069,13 +1201,13 @@ void renderer::drawBoard(const Board& board) {
     // Coordinate rulers
     for (int x = 0; x < COLS; ++x) {
         std::string s = std::to_string(x);
-        DrawText(s.c_str(), BOARD_X + x * CELL + CELL / 2 - 4,
-                 BOARD_Y - 22, 14, C_MUTED);
+        pixelText(s.c_str(), BOARD_X + x * CELL + CELL / 2 - 4,
+                  BOARD_Y - 22, 1, C_MUTED);
     }
     for (int y = 0; y < ROWS; ++y) {
         std::string s = std::to_string(y);
-        DrawText(s.c_str(), BOARD_X - 24, BOARD_Y + y * CELL + CELL / 2 - 7,
-                 14, C_MUTED);
+        pixelText(s.c_str(), BOARD_X - 24, BOARD_Y + y * CELL + CELL / 2 - 7,
+                  1, C_MUTED);
     }
 #else
     ensureConsoleGrid();
@@ -1138,8 +1270,8 @@ void renderer::drawPieceBadge(int cx, int cy, rank r, side s, float scale) {
         std::string lab = pieceLabel(r);
         int fs = (int)(20 * k);
         if (fs < 1) fs = 1;
-        int tw = MeasureText(lab.c_str(), fs);
-        DrawText(lab.c_str(), cx - tw / 2, (int)(cy - 12 * k), fs, C_TEXT);
+        int tw = uiTextWidth(lab.c_str(), fs);
+        uiText(lab.c_str(), cx - tw / 2, (int)(cy - 12 * k), fs, C_TEXT);
     }
 
     // Strength number at bottom-right: small cream disc + dark grey text
@@ -1149,8 +1281,8 @@ void renderer::drawPieceBadge(int cx, int cy, rank r, side s, float scale) {
     std::string n = rankNumber(r);
     int fs = (int)(11 * k);
     if (fs < 1) fs = 1;
-    int nw = MeasureText(n.c_str(), fs);
-    DrawText(n.c_str(), cx + ox - nw / 2, (int)(cy + 14 * k), fs, C_NUM);
+    int nw = uiTextWidth(n.c_str(), fs);
+    uiText(n.c_str(), cx + ox - nw / 2, (int)(cy + 14 * k), fs, C_NUM);
 }
 
 // ------------------------------------------------------------
@@ -1441,11 +1573,11 @@ void renderer::drawWinOverlay(const Game& game) {
     // over a translucent cream capsule so the focus is exactly centred
     const std::string state = stateText(game.getstate());
     const int fs = (int)(20 + 26 * e);
-    const int tw = MeasureText(state.c_str(), fs);
+    const int tw = uiTextWidth(state.c_str(), fs);
     Rectangle cap = { (float)(cx - tw / 2 - 14), (float)(cy - fs / 2 - 10),
                       (float)(tw + 28), (float)(fs + 20) };
     DrawRectangleRounded(cap, 0.35f, 8, Fade(C_CARD, 0.86f * e));
-    DrawText(state.c_str(), cx - tw / 2, cy - fs / 2, fs, C_TEXT);
+    uiText(state.c_str(), cx - tw / 2, cy - fs / 2, fs, C_TEXT);
 }
 #endif
 
@@ -1604,7 +1736,7 @@ void renderer::drawStatusButtons() {
 
         const int pressOffset = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON) ? 2 : 0;
         pixelTextCenter(b.label, b.x + b.w / 2,
-                        b.y + (b.h - 18) / 2 + pressOffset, 2,
+                        b.y + (b.h - 14) / 2 + pressOffset, 2,
                         disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
 
         // Keyboard shortcut corner badge (matches GameController::HOTKEYS).
@@ -1647,15 +1779,15 @@ void renderer::drawShopBar() {
     DrawRectangleRounded(bar, 0.06f, 10, bg);
     DrawRectangleRoundedLines(bar, 0.06f, 10, edge);
 
-    DrawText("CHRISTMAS SHOP", SHOP_X + 20, SHOP_Y + 14, 20, C_TEXT);
-    DrawText("PLAY 3 GAMES TO UNLOCK THE CHRISTMAS SKIN",
+    uiText("CHRISTMAS SHOP", SHOP_X + 20, SHOP_Y + 14, 20, C_TEXT);
+    uiText("PLAY 3 GAMES TO UNLOCK THE CHRISTMAS SKIN",
              SHOP_X + 20, SHOP_Y + 42, 14, lab);
 
     // Points and three progress dots (pure display copies)
-    DrawText("POINTS", SHOP_X + 20, SHOP_Y + 80, 14, lab);
+    uiText("POINTS", SHOP_X + 20, SHOP_Y + 80, 14, lab);
     const std::string pts = std::to_string(shopPoints_) + " / " +
                             std::to_string(SHOP_COST);
-    DrawText(pts.c_str(), SHOP_X + 20, SHOP_Y + 100, 24, C_TEXT);
+    uiText(pts.c_str(), SHOP_X + 20, SHOP_Y + 100, 24, C_TEXT);
     for (int i = 0; i < SHOP_COST; ++i) {
         const int dx = SHOP_X + 150 + i * 30;
         const int dy = SHOP_Y + 112;
@@ -1667,8 +1799,8 @@ void renderer::drawShopBar() {
     const char* skin = shopSkinOn_
                      ? "SKIN: CHRISTMAS (SNOW / ICE / SANTA HAT)"
                      : "SKIN: NORMAL";
-    DrawText(skin, SHOP_X + 290, SHOP_Y + 94, 16, C_TEXT);
-    DrawText(shopUnlocked_ ? "UNLOCKED - TOGGLE WITH SKIN"
+    uiText(skin, SHOP_X + 290, SHOP_Y + 94, 16, C_TEXT);
+    uiText(shopUnlocked_ ? "UNLOCKED - TOGGLE WITH SKIN"
                            : "LOCKED - REDEEM AT 3 POINTS",
              SHOP_X + 290, SHOP_Y + 118, 13, lab);
 
@@ -1690,7 +1822,7 @@ void renderer::drawShopBar() {
         DrawRectangleRoundedLines(r, 0.28f, 8,
                                   Fade(C_WHITE, disabled ? 0.35f : 0.72f));
         pixelTextCenter(caption.c_str(), b.x + b.w / 2,
-                        b.y + (b.h - 18) / 2, 2,
+                        b.y + (b.h - 14) / 2, 2,
                         disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
         if (i == 1 && !disabled)
             pixelText("X", b.x + b.w - 9, b.y + 3, 1, Fade(C_TEXT, 0.62f));
@@ -1729,8 +1861,8 @@ void renderer::drawWindEffect(const Game& game) {
     const int laneCount = style == 1 ? 2 : 3;
     const float length = 46.0f;
     const float travel = 76.0f;
-    const float alpha = 0.68f;
-    const Color white = {255,255,252,255};
+    const float alpha = 0.92f;
+    const Color white = {255,255,255,255};
 
     // Whole-river strokes cross cell seams instead of resetting as little
     // droplets in each square. No arrowheads, dots or particle sprites.
@@ -1751,7 +1883,7 @@ void renderer::drawWindEffect(const Game& game) {
             const float bend = 2.6f;
             for (int layer = 2; layer >= 0; --layer) {
                 const float width = layer == 2 ? 7.0f : layer == 1 ? 3.4f : 1.25f;
-                const float opacity = layer == 2 ? 0.095f : layer == 1 ? 0.23f : alpha;
+                const float opacity = layer == 2 ? 0.18f : layer == 1 ? 0.42f : alpha;
                 for (int seg = 0; seg < 10; ++seg) {
                     const float t0 = static_cast<float>(seg) / 10.0f;
                     const float t1 = static_cast<float>(seg + 1) / 10.0f;
@@ -1926,7 +2058,7 @@ void renderer::drawSkillStatus(const Game& game) {
                                   : (active ? std::string(b.label) + " ON"
                                             : std::string(b.label));
         pixelTextCenter(caption.c_str(), b.x + b.w / 2,
-                        b.y + (b.h - 18) / 2 + dy, 2,
+                        b.y + (b.h - 14) / 2 + dy, 2,
                         disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
         if (left[i] >= 0) {
             const std::string cnt = std::string("x") + std::to_string(left[i]);
@@ -1951,13 +2083,13 @@ void renderer::drawSkillStatus(const Game& game) {
     pixelText(rt.c_str(), x + 33, cy + 1, 1, C_TEXT);
     pixelText(bt.c_str(), x + 187, cy + 1, 1, C_TEXT);
     for (int i = 0; i < 3; ++i) {
-        DrawRectangle(x + 33 + i * 8, cy + 15, 6, 8,
+        DrawRectangle(x + 33 + i * 8, cy + 12, 6, 8,
                       i < rs ? Color{214,168,84,255} : C_LINE);
-        DrawRectangle(x + 61 + i * 8, cy + 15, 6, 8,
+        DrawRectangle(x + 61 + i * 8, cy + 12, 6, 8,
                       i < rp ? C_RED : C_LINE);
-        DrawRectangle(x + 187 + i * 8, cy + 15, 6, 8,
+        DrawRectangle(x + 187 + i * 8, cy + 12, 6, 8,
                       i < bs ? Color{214,168,84,255} : C_LINE);
-        DrawRectangle(x + 215 + i * 8, cy + 15, 6, 8,
+        DrawRectangle(x + 215 + i * 8, cy + 12, 6, 8,
                       i < bp ? C_BLUE : C_LINE);
     }
     const windstate& wind = game.getskill().getwind();
@@ -2010,26 +2142,26 @@ void renderer::drawUI(const Game& game, int stepCount) {
     Rectangle head = { (float)(PANEL_X + 10), (float)(BOARD_Y + 6),
                        (float)(PANEL_W - 20), 50 };
     DrawRectangleRounded(head, 0.22f, 8, C_HEAD);
-    DrawText("JUNGLE CHESS", PANEL_X + 24, BOARD_Y + 22, 20, C_TEXT);
+    uiText("JUNGLE CHESS", PANEL_X + 24, BOARD_Y + 22, 20, C_TEXT);
     // Visible entry to the existing pause page. Controller switches to
     // renderMenu(MENU_PAUSE) when hitGameMenu() reports a click.
     drawMenuButton(GAME_MENU, C_GOLD, false, 0);
     DrawRectangle(PANEL_X + 20, BOARD_Y + 70, PANEL_W - 40, 2, C_LINE);
-    DrawText("TURN", PANEL_X + 20, BOARD_Y + 85, 13, C_MUTED);
+    uiText("TURN", PANEL_X + 20, BOARD_Y + 85, 13, C_MUTED);
     DrawCircle(PANEL_X + 27, BOARD_Y + 112, 6,
                (game.getcurrentside() == RED) ? C_RED : C_BLUE);
     DrawCircleLines(PANEL_X + 27, BOARD_Y + 112, 6, Fade(C_WHITE, 0.85f));
-    DrawText(turn.c_str(), PANEL_X + 40, BOARD_Y + 103, 16,
+    uiText(turn.c_str(), PANEL_X + 40, BOARD_Y + 103, 16,
              (game.getcurrentside() == RED) ? Color{170,116,112,255}
                                             : Color{104,140,164,255});
-    DrawText("STEP", PANEL_X + 146, BOARD_Y + 85, 13, C_MUTED);
-    DrawText(step.c_str(), PANEL_X + 146, BOARD_Y + 101, 20,
+    uiText("STEP", PANEL_X + 146, BOARD_Y + 85, 13, C_MUTED);
+    uiText(step.c_str(), PANEL_X + 146, BOARD_Y + 101, 20,
              Color{160,138,106,255});
-    DrawText("STATE", PANEL_X + 209, BOARD_Y + 85, 13, C_MUTED);
+    uiText("STATE", PANEL_X + 209, BOARD_Y + 85, 13, C_MUTED);
     Color stateCol = C_TEXT;
     if (game.getstate() == RED_WIN)       stateCol = C_RED;
     else if (game.getstate() == BLUE_WIN) stateCol = C_BLUE;
-    DrawText(state.c_str(), PANEL_X + 209, BOARD_Y + 105, 13, stateCol);
+    uiText(state.c_str(), PANEL_X + 209, BOARD_Y + 105, 13, stateCol);
     DrawRectangle(PANEL_X + 20, BOARD_Y + 137, PANEL_W - 40, 2, C_LINE);
 
     // v19: all values below are read from A's official public skill interface.
@@ -2039,7 +2171,7 @@ void renderer::drawUI(const Game& game, int stepCount) {
     // ---- v15 step status area + five English buttons ----
     const Color cLab = {162,151,138,255};
     const Color cLog = {124,113,101,255};
-    DrawText("SELECTED", LOG_X, BOARD_Y + 314, 13, cLab);
+    uiText("SELECTED", LOG_X, BOARD_Y + 314, 13, cLab);
     std::string selLine = "-";
     if (hasSelection_) {
         selLine = "(" + std::to_string(selX_) + "," + std::to_string(selY_) + ")  MOVE " +
@@ -2048,18 +2180,18 @@ void renderer::drawUI(const Game& game, int stepCount) {
     }
     if (aiMode_)  selLine += "  AI";        // Controller UI flags (setctrlinfo)
     if (canUndo_) selLine += "  UNDO";
-    DrawText(selLine.c_str(), LOG_X, BOARD_Y + 332, 15, C_TEXT);
+    uiText(selLine.c_str(), LOG_X, BOARD_Y + 332, 15, C_TEXT);
 
-    DrawText("LAST MOVE", LOG_X, BOARD_Y + 369, 13, cLab);
+    uiText("LAST MOVE", LOG_X, BOARD_Y + 369, 13, cLab);
     const std::string lastLine = moveLog_.empty() ? "-" : moveLog_.back();
-    DrawText(lastLine.c_str(), LOG_X, BOARD_Y + 388, 15, C_TEXT);
+    uiText(lastLine.c_str(), LOG_X, BOARD_Y + 388, 15, C_TEXT);
 
     DrawRectangle(PANEL_X + 20, BOARD_Y + 429, PANEL_W - 40, 2, C_LINE);
-    DrawText("MOVE LOG", LOG_X, BOARD_Y + 440, 13, cLab);
+    uiText("MOVE LOG", LOG_X, BOARD_Y + 440, 13, cLab);
     const int total = (int)moveLog_.size();
     const int show  = total < LOG_MAX ? total : LOG_MAX;
     for (int i = 0; i < show; ++i)
-        DrawText(moveLog_[total - 1 - i].c_str(), LOG_X,
+        uiText(moveLog_[total - 1 - i].c_str(), LOG_X,
                  LOG_TOP + i * LOG_LINE_H, 13, cLog);
 
     // v15: five interactive options in the status panel (Controller owns actions)
@@ -2252,16 +2384,8 @@ void renderer::renderMenu(int page) {
                        Vector2{0,0}, 0, C_WHITE);
         }
     } else {
+        // v23: clean solid background, no checkerboard grid or dark edge teeth.
         ClearBackground(M_BG);
-        // A quiet 24px checker/grid, rather than the board's wooden texture.
-        for (int y = 0; y < WINDOW_H; y += 24)
-            for (int x = 0; x < WINDOW_W; x += 24)
-                if ((x / 24 + y / 24) % 2 == 0)
-                    DrawRectangle(x, y, 24, 24, Fade(M_GRID, 0.17f));
-        for (int x = 0; x < WINDOW_W; x += 48) {
-            DrawRectangle(x, 0, 24, 8, M_DARK);
-            DrawRectangle(x + 24, WINDOW_H - 8, 24, 8, M_DARK);
-        }
         DrawRectangle(0, 8, WINDOW_W, 4, M_GOLD);
         DrawRectangle(0, WINDOW_H - 12, WINDOW_W, 4, M_GOLD);
     }
@@ -2345,7 +2469,7 @@ void renderer::drawMenuButton(const StatusButton& b, Color fill, bool disabled, 
                                       Fade(M_CREAM, 0.16f));
     int scale = sub ? 3 : (b.h >= 60 ? 4 : 3);
     while (scale > 1 && pixelTextWidth(b.label, scale) > b.w - 28) --scale;
-    const int ty = b.y - lift + (sub ? 14 : (b.h - uiFontSize(scale)) / 2);
+    const int ty = b.y - lift + (sub ? 17 : (b.h - 7 * scale) / 2);
     pixelTextCenter(b.label, b.x + b.w / 2, ty, scale, disabled ? Fade(M_TEXT,.48f) : M_TEXT);
     if (sub) pixelTextCenter(sub, b.x + b.w / 2, b.y - lift + b.h - 29, 2, M_TEXT);
     (void)fill;
@@ -2367,12 +2491,7 @@ void renderer::menuTitle() {
     const int ys[8]  = { 377, 306, 283, 270, 264, 285, 307, 375 };
     const int sz[8]  = { 136, 136, 136, 136, 136, 136, 136, 136 };
     for (int i = 0; i < 8; ++i) {
-        const int half = sz[i] / 2;
-        // A faint 4px-offset halo keeps pale fur distinct from the pale orange.
-        const float halo = 0.24f + 0.08f *
-            static_cast<float>(std::sin(GetTime() * 2.4 + i * 0.75));
-        DrawRectangle(xs[i] - half + 5, ys[i] - half + 5, sz[i], sz[i],
-                      Fade(M_CREAM, halo));
+        // v23: draw the transparent portrait directly, no square halo box.
         drawMenuPortrait(xs[i], ys[i], animals[i], i < 4 ? RED : BLUE, sz[i]);
     }
     const char* title = "JUNGLE CHESS";
