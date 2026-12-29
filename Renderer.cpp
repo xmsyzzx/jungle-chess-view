@@ -2069,28 +2069,57 @@ void renderer::drawSkillStatus(const Game& game) {
     }
 
     const int cy = y + 51;
-    DrawRectangle(x + 92, cy - 8, 1, 27, edge);
-    pixelText("R", x + 13, cy, 2, Color{174,112,102,255});
-    pixelText("B", x + 167, cy, 2, Color{101,145,173,255});
 #ifdef RENDERER_HAS_SKILLS
-    // 两方 × 两技能：S = 金钟罩，P = 神兵附体，每种各 3 格独立计数
+    // 两方 × 两技能：每种各 3 次独立计数。
     const int rs = game.usesleft(RED, SKILL_SHIELD);
     const int rp = game.usesleft(RED, SKILL_POWER);
     const int bs = game.usesleft(BLUE, SKILL_SHIELD);
     const int bp = game.usesleft(BLUE, SKILL_POWER);
-    const std::string rt = "S" + std::to_string(rs) + " P" + std::to_string(rp);
-    const std::string bt = "S" + std::to_string(bs) + " P" + std::to_string(bp);
-    pixelText(rt.c_str(), x + 33, cy + 1, 1, C_TEXT);
-    pixelText(bt.c_str(), x + 187, cy + 1, 1, C_TEXT);
-    for (int i = 0; i < 3; ++i) {
-        DrawRectangle(x + 33 + i * 8, cy + 12, 6, 8,
-                      i < rs ? Color{214,168,84,255} : C_LINE);
-        DrawRectangle(x + 61 + i * 8, cy + 12, 6, 8,
-                      i < rp ? C_RED : C_LINE);
-        DrawRectangle(x + 187 + i * 8, cy + 12, 6, 8,
-                      i < bs ? Color{214,168,84,255} : C_LINE);
-        DrawRectangle(x + 215 + i * 8, cy + 12, 6, 8,
-                      i < bp ? C_BLUE : C_LINE);
+    if (!aiMode_) {
+        // 双人热座：红、蓝双方各自的 SHIELD / POWER 剩余次数都完整大字显示，
+        // 并高亮当前回合方；按钮只负责给当前回合方施放。
+        const int counts[2][2] = { { rs, rp }, { bs, bp } };
+        const Color sideCol[2] = { C_RED, C_BLUE };
+        const char* sideName[2] = { "RED", "BLUE" };
+        for (int s = 0; s < 2; ++s) {
+            const int ry = y + 45 + s * 17;
+            const bool current = (game.getcurrentside() == (s == 0 ? RED : BLUE));
+            if (current)
+                DrawRectangleRounded(
+                    Rectangle{ (float)(x + 4), (float)(ry - 2),
+                               (float)(w - 8), 16.0f },
+                    0.20f, 5, Fade(C_GOLD, 0.20f));
+            pixelText(sideName[s], x + 10, ry, 1, sideCol[s]);
+            const std::string st = "SHIELD x" + std::to_string(counts[s][0]);
+            const std::string pt = "POWER x" + std::to_string(counts[s][1]);
+            pixelText(st.c_str(), x + 50, ry, 1, C_TEXT);
+            pixelText(pt.c_str(), x + 165, ry, 1, C_TEXT);
+            for (int i = 0; i < 3; ++i) {
+                DrawRectangle(x + 120 + i * 8, ry + 3, 6, 7,
+                              i < counts[s][0] ? Color{214,168,84,255} : C_LINE);
+                DrawRectangle(x + 228 + i * 8, ry + 3, 6, 7,
+                              i < counts[s][1] ? sideCol[s] : C_LINE);
+            }
+        }
+    } else {
+        // 人机模式：沿用紧凑的 R / B 指示条，按钮显示当前方剩余次数
+        DrawRectangle(x + 92, cy - 8, 1, 27, edge);
+        pixelText("R", x + 13, cy, 2, Color{174,112,102,255});
+        pixelText("B", x + 167, cy, 2, Color{101,145,173,255});
+        const std::string rt = "S" + std::to_string(rs) + " P" + std::to_string(rp);
+        const std::string bt = "S" + std::to_string(bs) + " P" + std::to_string(bp);
+        pixelText(rt.c_str(), x + 33, cy + 1, 1, C_TEXT);
+        pixelText(bt.c_str(), x + 187, cy + 1, 1, C_TEXT);
+        for (int i = 0; i < 3; ++i) {
+            DrawRectangle(x + 33 + i * 8, cy + 12, 6, 8,
+                          i < rs ? Color{214,168,84,255} : C_LINE);
+            DrawRectangle(x + 61 + i * 8, cy + 12, 6, 8,
+                          i < rp ? C_RED : C_LINE);
+            DrawRectangle(x + 187 + i * 8, cy + 12, 6, 8,
+                          i < bs ? Color{214,168,84,255} : C_LINE);
+            DrawRectangle(x + 215 + i * 8, cy + 12, 6, 8,
+                          i < bp ? C_BLUE : C_LINE);
+        }
     }
     const windstate& wind = game.getskill().getwind();
     const std::string wl = windLabel(wind.dir_);
