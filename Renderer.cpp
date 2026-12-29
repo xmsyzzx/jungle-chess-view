@@ -105,8 +105,13 @@ const StatusButton SHOP_SKIN   = { 846, 740,  94, 44, "SKIN"   };
 // v22: in-card skill buttons; logical bounds must match Renderer::hit*Button.
 // Two buttons share the row between "SKILLS LEFT" (y~214) and the R/B divider
 // (y=251), so they never overlap existing content.
-const StatusButton SHIELD_BTN  = { 628, 226, 128, 24, "SHIELD" };
+const StatusButton SHIELD_BTN  = { 628, 226, 128, 24, "SHIELD" };  // VS COMPUTER: human (RED)
 const StatusButton POWER_BTN   = { 764, 226, 128, 24, "POWER"  };
+// TWO PLAYERS: both RED and BLUE have their own SHIELD / POWER buttons.
+const StatusButton RED_SHIELD_BTN   = { 656, 230, 112, 24, "SHIELD" };
+const StatusButton RED_POWER_BTN    = { 774, 230, 112, 24, "POWER"  };
+const StatusButton BLUE_SHIELD_BTN  = { 656, 258, 112, 24, "SHIELD" };
+const StatusButton BLUE_POWER_BTN   = { 774, 258, 112, 24, "POWER"  };
 
 // v17: main-menu layout (1000x900 window). Everything is centred on x=500.
 // Title card 400..600 wide, big type, soft shadows, same palette as the board.
@@ -814,6 +819,10 @@ bool renderer::hitRedeemButton(int px, int py)  { return inButton(SHOP_REDEEM, p
 bool renderer::hitSkinButton(int px, int py)    { return inButton(SHOP_SKIN, px, py); }
 bool renderer::hitShieldButton(int px, int py)  { return inButton(SHIELD_BTN, px, py); }
 bool renderer::hitPowerButton(int px, int py)   { return inButton(POWER_BTN, px, py); }
+bool renderer::hitRedShieldButton(int px, int py)   { return inButton(RED_SHIELD_BTN, px, py); }
+bool renderer::hitRedPowerButton(int px, int py)    { return inButton(RED_POWER_BTN, px, py); }
+bool renderer::hitBlueShieldButton(int px, int py)  { return inButton(BLUE_SHIELD_BTN, px, py); }
+bool renderer::hitBluePowerButton(int px, int py)   { return inButton(BLUE_POWER_BTN, px, py); }
 
 // v17: menu hit tests (pure geometry, no side effects). The Controller decides
 // what each button does; the View only reports which rectangle was clicked.
@@ -951,7 +960,9 @@ void renderer::updateButtonFeedback(int page) {
         button = hitGameMenu(mouseX_, mouseY_);
         for (int i = 0; i < 5; ++i) button = button || inButton(STATUS_BTNS[i], mouseX_, mouseY_);
         button = button || hitRedeemButton(mouseX_, mouseY_) || hitSkinButton(mouseX_, mouseY_);
-        button = button || hitShieldButton(mouseX_, mouseY_) || hitPowerButton(mouseX_, mouseY_);
+        button = button || hitShieldButton(mouseX_, mouseY_) || hitPowerButton(mouseX_, mouseY_)
+              || hitRedShieldButton(mouseX_, mouseY_) || hitRedPowerButton(mouseX_, mouseY_)
+              || hitBlueShieldButton(mouseX_, mouseY_) || hitBluePowerButton(mouseX_, mouseY_);
     } else if (page == MENU_TITLE) {
         button = hitMenuStart(mouseX_, mouseY_) || hitMenuSkinNormal(mouseX_, mouseY_)
               || hitMenuSkinXmas(mouseX_, mouseY_) || hitMenuQuit(mouseX_, mouseY_);
@@ -2048,25 +2059,16 @@ void renderer::drawSkillStatus(const Game& game) {
     Rectangle card = { (float)x, (float)y, (float)w, 139.0f };
     DrawRectangleRounded(card, 0.06f, 6, fill);
     DrawRectangleRoundedLines(card, 0.06f, 6, edge);
-    // v23: two unmistakably clickable skill buttons, using the exact raised
-    // button language of the status panel (shadow + solid fill + white outline
-    // + large pixel label) so they never blend into the card background.
-    // The action arm, legality, cost and cast live in Controller/Model, never
-    // here; skillArmed_ == 1/2 highlights the armed button.
+    // v23/v25: unmistakably clickable raised skill buttons. The action arm,
+    // legality, cost and cast live in Controller/Model, never here;
+    // skillArmed_ == 1/2 highlights the armed button.
+    // VS COMPUTER: only the human side (RED) gets buttons.
+    // TWO PLAYERS: RED and BLUE each get their own SHIELD / POWER pair.
     pixelText("SKILLS LEFT (3 EACH)", x + 10, y + 6, 1, lab);
-    const StatusButton skillBtns[2] = { SHIELD_BTN, POWER_BTN };
     const char* skillKeys[2] = { "1", "2" };
-    // 每方、每种技能各自 3 次，互不占用；按钮只显示当前方该技能的剩余次数
-    int left[2] = { -1, -1 };
-#ifdef RENDERER_HAS_SKILLS
-    left[0] = game.usesleft(game.getcurrentside(), SKILL_SHIELD);
-    left[1] = game.usesleft(game.getcurrentside(), SKILL_POWER);
-#endif
-    for (int i = 0; i < 2; ++i) {
-        const StatusButton& b = skillBtns[i];
-        const bool disabled = (left[i] == 0);
+    auto drawSkillButton = [this](const StatusButton& b, int left,
+                                  bool disabled, bool active, const char* key) {
         const bool hover  = inButton(b, mouseX_, mouseY_);
-        const bool active = (skillArmed_ == i + 1);
         const bool held   = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON);
         const int dx = (!disabled && held) ? 1 : 0;
         const int dy = (!disabled && held) ? 2 : 0;
@@ -2085,43 +2087,81 @@ void renderer::drawSkillStatus(const Game& game) {
         DrawRectangleRoundedLines(r, 0.28f, 8,
                                   Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.98f : 0.78f)));
 
-        const std::string caption = disabled ? std::string(b.label) + " OFF"
-                                  : (active ? std::string(b.label) + " ON"
-                                            : std::string(b.label));
+        const std::string caption = active ? std::string(b.label) + " ON"
+                                           : std::string(b.label);
         pixelTextCenter(caption.c_str(), b.x + b.w / 2,
                         b.y + (b.h - 14) / 2 + dy, 2,
                         disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
-        if (left[i] >= 0) {
-            const std::string cnt = std::string("x") + std::to_string(left[i]);
-            pixelText(cnt.c_str(), b.x + b.w - 24, b.y + 2, 1,
+        if (left >= 0) {
+            const std::string cnt = std::string("x") + std::to_string(left);
+            pixelText(cnt.c_str(), b.x + 3, b.y + 2, 1,
                       disabled ? C_MUTED : Fade(C_TEXT, 0.85f));
         }
-        pixelText(skillKeys[i], b.x + b.w - 8, b.y + 2, 1, Fade(C_TEXT, 0.72f));
+        pixelText(key, b.x + b.w - 8, b.y + 2, 1, Fade(C_TEXT, 0.72f));
+    };
+
+#ifdef RENDERER_HAS_SKILLS
+    int left[2][2] = { {-1, -1}, {-1, -1} };
+    left[RED][0]  = game.usesleft(RED, SKILL_SHIELD);
+    left[RED][1]  = game.usesleft(RED, SKILL_POWER);
+    left[BLUE][0] = game.usesleft(BLUE, SKILL_SHIELD);
+    left[BLUE][1] = game.usesleft(BLUE, SKILL_POWER);
+#endif
+    if (aiMode_) {
+        const StatusButton btns[2] = { SHIELD_BTN, POWER_BTN };
+        for (int i = 0; i < 2; ++i) {
+            const bool disabled = (left[RED][i] == 0) || (game.getcurrentside() != RED);
+            drawSkillButton(btns[i], left[RED][i], disabled,
+                            (skillArmed_ == i + 1), skillKeys[i]);
+        }
+    } else {
+        const StatusButton btns[2][2] = {
+            { RED_SHIELD_BTN,  RED_POWER_BTN  },
+            { BLUE_SHIELD_BTN, BLUE_POWER_BTN }
+        };
+        const int labelX[2] = { x + 8, x + 4 };
+        const int labelY[2] = { y + 26, y + 54 };
+        const Color sideColor[2] = { Color{174,112,102,255}, Color{101,145,173,255} };
+        const char* sideLabel[2] = { "RED", "BLUE" };
+        for (int side = 0; side < 2; ++side) {
+            pixelText(sideLabel[side], labelX[side], labelY[side], 1, sideColor[side]);
+            for (int i = 0; i < 2; ++i) {
+                const bool disabled = (left[side][i] == 0) ||
+                                      (game.getcurrentside() != side);
+                drawSkillButton(btns[side][i], left[side][i], disabled,
+                                (skillArmed_ == i + 1 && game.getcurrentside() == side),
+                                skillKeys[i]);
+            }
+        }
     }
 
     const int cy = y + 51;
-    DrawRectangle(x + 92, cy - 8, 1, 27, edge);
-    pixelText("R", x + 13, cy, 2, Color{174,112,102,255});
-    pixelText("B", x + 167, cy, 2, Color{101,145,173,255});
+    if (aiMode_) {
+        DrawRectangle(x + 92, cy - 8, 1, 27, edge);
+        pixelText("R", x + 13, cy, 2, Color{174,112,102,255});
+        pixelText("B", x + 167, cy, 2, Color{101,145,173,255});
+    }
 #ifdef RENDERER_HAS_SKILLS
-    // 两方 × 两技能：S = 金钟罩，P = 神兵附体，每种各 3 格独立计数
-    const int rs = game.usesleft(RED, SKILL_SHIELD);
-    const int rp = game.usesleft(RED, SKILL_POWER);
-    const int bs = game.usesleft(BLUE, SKILL_SHIELD);
-    const int bp = game.usesleft(BLUE, SKILL_POWER);
-    const std::string rt = "S" + std::to_string(rs) + " P" + std::to_string(rp);
-    const std::string bt = "S" + std::to_string(bs) + " P" + std::to_string(bp);
-    pixelText(rt.c_str(), x + 33, cy + 1, 1, C_TEXT);
-    pixelText(bt.c_str(), x + 187, cy + 1, 1, C_TEXT);
-    for (int i = 0; i < 3; ++i) {
-        DrawRectangle(x + 33 + i * 8, cy + 12, 6, 8,
-                      i < rs ? Color{214,168,84,255} : C_LINE);
-        DrawRectangle(x + 61 + i * 8, cy + 12, 6, 8,
-                      i < rp ? C_RED : C_LINE);
-        DrawRectangle(x + 187 + i * 8, cy + 12, 6, 8,
-                      i < bs ? Color{214,168,84,255} : C_LINE);
-        DrawRectangle(x + 215 + i * 8, cy + 12, 6, 8,
-                      i < bp ? C_BLUE : C_LINE);
+    // 人机模式用这一行紧凑显示 R/B 双方计数；双人模式四个按钮各自显示次数
+    if (aiMode_) {
+        const int rs = game.usesleft(RED, SKILL_SHIELD);
+        const int rp = game.usesleft(RED, SKILL_POWER);
+        const int bs = game.usesleft(BLUE, SKILL_SHIELD);
+        const int bp = game.usesleft(BLUE, SKILL_POWER);
+        const std::string rt = "S" + std::to_string(rs) + " P" + std::to_string(rp);
+        const std::string bt = "S" + std::to_string(bs) + " P" + std::to_string(bp);
+        pixelText(rt.c_str(), x + 33, cy + 1, 1, C_TEXT);
+        pixelText(bt.c_str(), x + 187, cy + 1, 1, C_TEXT);
+        for (int i = 0; i < 3; ++i) {
+            DrawRectangle(x + 33 + i * 8, cy + 12, 6, 8,
+                          i < rs ? Color{214,168,84,255} : C_LINE);
+            DrawRectangle(x + 61 + i * 8, cy + 12, 6, 8,
+                          i < rp ? C_RED : C_LINE);
+            DrawRectangle(x + 187 + i * 8, cy + 12, 6, 8,
+                          i < bs ? Color{214,168,84,255} : C_LINE);
+            DrawRectangle(x + 215 + i * 8, cy + 12, 6, 8,
+                          i < bp ? C_BLUE : C_LINE);
+        }
     }
     const windstate& wind = game.getskill().getwind();
     const std::string wl = windLabel(wind.dir_);

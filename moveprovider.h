@@ -39,7 +39,7 @@ private:
 
 // ---------- 策略二：电脑出招者（蓝方，Alpha-Beta 搜索 AI）----------
 // 只读 Model 的公开接口，在内部值类型棋盘快照上做 Alpha-Beta 极小极大
-// 搜索（深度 3 + 吃子排序剪枝），配合子力/推进/兽穴/陷阱/威胁评估；
+// 搜索（深度 4 + 吃子排序剪枝），配合子力/推进/兽穴/陷阱/威胁评估；
 // 技能模式下还会按收益评估金钟罩（保高价值受威胁兽）与神兵附体
 // （打开吃子/强化进攻），交给 Controller 的 doTrySkill 统一执行。
 // 出手节奏：轮到自己后冷却 THINK_FRAMES 帧再落子；施放技能后
@@ -53,7 +53,7 @@ public:
 private:
     static constexpr int THINK_FRAMES       = 45;  // 思考延迟（约 0.75s @60帧）
     static constexpr int SKILL_PAUSE_FRAMES = 24;  // 放技能后到走子的停顿
-    static constexpr int SEARCH_DEPTH       = 3;   // Alpha-Beta 搜索深度
+    static constexpr int SEARCH_DEPTH       = 4;   // Alpha-Beta 搜索深度
     const game& game_;
     int  cooldown_ = THINK_FRAMES;
     bool skilldone_ = false;                       // 本回合是否已做过技能决策

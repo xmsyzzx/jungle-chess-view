@@ -137,6 +137,7 @@ private:
     void armShield();         // 瞄准技能 1：金钟罩（右侧 SHIELD 按钮 / 1 键共用）
     void armPower();          // 瞄准技能 2：神兵附体（右侧 POWER 按钮 / 2 键共用）
     void armSkill(int id);    // 上面的公共实现：再按取消，与选子互斥
+    void armSkillFor(int side, int id); // 指定方的技能瞄准（人机仅红方、人人按当前方）
 };
 
 #endif // GAME_CONTROLLER_H

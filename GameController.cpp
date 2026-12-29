@@ -253,11 +253,18 @@ void GameController::handleClick(int mouseX, int mouseY) {
     // —— 棋盘（棋局结束后冻结，只留给按钮/快捷键处理）——
     if (phase_ != PHASE_PLAYING) return;
 
-    // —— 棋盘右侧技能卡的两个可视化按钮：点一下 = 进入对应技能瞄准 ——
-    // 命中矩形归 View 管（hitShieldButton / hitPowerButton），动作归我；
-    // 命中后 return，避免同一次点击继续穿透到棋盘逻辑。
-    if (renderer::hitShieldButton(mouseX, mouseY)) { armShield(); return; }
-    if (renderer::hitPowerButton(mouseX, mouseY))  { armPower();  return; }
+    // —— 棋盘右侧技能卡的可视化按钮：点一下 = 进入对应技能瞄准 ——
+    // 命中矩形归 View 管，动作归我；命中后 return，避免穿透到棋盘逻辑。
+    // 人机模式只显示/响应人类（RED）那一对按钮；人人模式两方各自有按钮。
+    if (aimode_) {
+        if (renderer::hitShieldButton(mouseX, mouseY)) { armSkillFor(RED, SKILL_SHIELD); return; }
+        if (renderer::hitPowerButton(mouseX, mouseY))  { armSkillFor(RED, SKILL_POWER);  return; }
+    } else {
+        if (renderer::hitRedShieldButton(mouseX, mouseY))  { armSkillFor(RED,  SKILL_SHIELD); return; }
+        if (renderer::hitRedPowerButton(mouseX, mouseY))   { armSkillFor(RED,  SKILL_POWER);  return; }
+        if (renderer::hitBlueShieldButton(mouseX, mouseY)) { armSkillFor(BLUE, SKILL_SHIELD); return; }
+        if (renderer::hitBluePowerButton(mouseX, mouseY))  { armSkillFor(BLUE, SKILL_POWER);  return; }
+    }
 
     int gx, gy;
     if (!renderer::pixelToCell(mouseX, mouseY, gx, gy)) return;  // 棋盘外忽略
@@ -314,10 +321,16 @@ void GameController::armShield() { armSkill(SKILL_SHIELD); }
 void GameController::armPower()  { armSkill(SKILL_POWER); }
 
 void GameController::armSkill(int id) {
+    armSkillFor(game_.getcurrentside(), id);
+}
+
+void GameController::armSkillFor(int who, int id) {
     if (phase_ != PHASE_PLAYING) return;                  // 结束/菜单/暂停下不能放技能
     if (!skillmode_) return;                                  // 经典模式没有技能
+    if (who != game_.getcurrentside()) return;                // 非当前回合方的按钮不响应
+    if (aimode_ && who != RED) return;                        // 人机模式只允许人类（红方）施放
     // 次数按「方 × 技能」独立计：该方该技能用完不影响另一个技能与对手
-    if (game_.usesleft(game_.getcurrentside(), id) <= 0) return;
+    if (game_.usesleft(static_cast<side>(who), id) <= 0) return;
     skillarmed_ = (skillarmed_ == id) ? -1 : id;              // 再按一次 = 取消
     hasselection_ = false;                                    // 与选子互斥
     targets_.clear(); caps_.clear();

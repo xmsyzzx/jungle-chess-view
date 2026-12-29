@@ -217,11 +217,17 @@ public:
     static bool hitRedeemButton(int px, int py);
     static bool hitSkinButton(int px, int py);
     // v22: clickable SHIELD / POWER buttons inside the right-side skill card.
+    //   In VS COMPUTER (aiMode_) only the human's RED pair is shown:
     //   SHIELD (628,226,128,24)  POWER (764,226,128,24) in 1000x900 logical
     //   coordinates; C routes hits to armShield()/armPower(), the View draws
     //   the buttons and their armed/disabled states.
     static bool hitShieldButton(int px, int py);
     static bool hitPowerButton(int px, int py);
+    //   In TWO PLAYERS both sides get their own SHIELD / POWER pair.
+    static bool hitRedShieldButton(int px, int py);
+    static bool hitRedPowerButton(int px, int py);
+    static bool hitBlueShieldButton(int px, int py);
+    static bool hitBluePowerButton(int px, int py);
 
     // ---- Presentation state fed by the Controller (never written to Model) ----
     void setSelection(int x, int y,
