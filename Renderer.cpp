@@ -452,6 +452,7 @@ renderer::renderer()
 #ifdef RENDERER_USE_RAYLIB
     , grassOK_(false), waterOK_(false), woodOK_(false), throneOK_(false)
     , snowOK_(false), iceOK_(false), hatOK_(false), pauseFrameOK_(false)
+    , canvasFrameOK_(false)
     , buttonHover_(-1), buttonHeld_(-1), lastMouseX_(-1), lastMouseY_(-1)
     , snapReady_(false)
     , overT0_(0.0), wasOver_(false)
@@ -550,6 +551,9 @@ void renderer::init() {
     pauseFrame_ = LoadRenderTexture(WINDOW_W, WINDOW_H);
     pauseFrameOK_ = pauseFrame_.id != 0 && pauseFrame_.texture.id != 0;
     if (pauseFrameOK_) SetTextureFilter(pauseFrame_.texture, TEXTURE_FILTER_POINT);
+    canvasFrame_ = LoadRenderTexture(WINDOW_W, WINDOW_H);
+    canvasFrameOK_ = canvasFrame_.id != 0 && canvasFrame_.texture.id != 0;
+    if (canvasFrameOK_) SetTextureFilter(canvasFrame_.texture, TEXTURE_FILTER_POINT);
     loadTextures();
 #ifdef RENDERER_AUDIO_ON
     InitAudioDevice();            // audio init lives in init() (checklist item 5)
@@ -588,6 +592,8 @@ void renderer::shutdown() {
     unloadTextures();             // must precede CloseWindow (GL context dies after)
     if (pauseFrameOK_) UnloadRenderTexture(pauseFrame_);
     pauseFrameOK_ = false;
+    if (canvasFrameOK_) UnloadRenderTexture(canvasFrame_);
+    canvasFrameOK_ = false;
 #ifdef RENDERER_AUDIO_ON
     if (sfxOK_)  UnloadSound(winSfx_);   // Must precede CloseAudioDevice
     if (clickOK_) UnloadSound(clickSfx_);
@@ -623,19 +629,26 @@ bool renderer::shouldClose() const {
 void renderer::toggleFullscreen() {
 #ifdef RENDERER_USE_RAYLIB
     if (!inited_) return;
-    // Raylib's desktop helper matches the monitor's mode and saves/restores
-    // window position. Do not treat its flag as a setter for a fullscreen state.
-    ToggleBorderlessWindowed();
-    if (!isFullscreen()) {
+    // SetWindowSize updates raylib's screen size and viewport synchronously;
+    // ToggleBorderlessWindowed() alone can leave the GL viewport at the old
+    // window size on some desktop backends.
+    if (isFullscreen()) {
+        ClearWindowState(FLAG_WINDOW_UNDECORATED);
         SetWindowSize(WINDOW_W, WINDOW_H);
         SetWindowPosition(40, 40);
+    } else {
+        const int monitor = GetCurrentMonitor();
+        SetWindowSize(GetMonitorWidth(monitor), GetMonitorHeight(monitor));
+        const Vector2 pos = GetMonitorPosition(monitor);
+        SetWindowPosition(static_cast<int>(pos.x), static_cast<int>(pos.y));
+        SetWindowState(FLAG_WINDOW_UNDECORATED);
     }
 #endif
 }
 
 bool renderer::isFullscreen() const {
 #ifdef RENDERER_USE_RAYLIB
-    return inited_ && IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
+    return inited_ && IsWindowState(FLAG_WINDOW_UNDECORATED);
 #else
     return false;
 #endif
@@ -653,6 +666,22 @@ float renderer::screenScale() const {
     return (std::min)(static_cast<float>(GetScreenWidth()) / WINDOW_W,
                       static_cast<float>(GetScreenHeight()) / WINDOW_H);
 }
+
+#ifdef RENDERER_USE_RAYLIB
+void renderer::presentCanvas() {
+    BeginDrawing();
+    ClearBackground(BLACK);
+    const Vector2 origin = screenPoint(0, 0);
+    const float scale = screenScale();
+    DrawTexturePro(canvasFrame_.texture,
+                   Rectangle{ 0, 0, (float)canvasFrame_.texture.width,
+                              (float)-canvasFrame_.texture.height },
+                   Rectangle{ origin.x, origin.y,
+                              (float)WINDOW_W * scale, (float)WINDOW_H * scale },
+                   Vector2{0,0}, 0, C_WHITE);
+    EndDrawing();
+}
+#endif
 
 void renderer::windowToLogical(int sx, int sy, int& lx, int& ly) const {
 #ifdef RENDERER_USE_RAYLIB
@@ -2135,8 +2164,9 @@ void renderer::render(const Game& game, int stepCount) {
     updateMusic(false);
     updateButtonFeedback(-1);
 #endif
-    if (pauseFrameOK_) {
-        BeginTextureMode(pauseFrame_);
+    const bool offscreen = canvasFrameOK_;
+    if (offscreen) {
+        BeginTextureMode(canvasFrame_);
         ClearBackground(C_BG);
     } else {
         BeginDrawing();
@@ -2171,21 +2201,12 @@ void renderer::render(const Game& game, int stepCount) {
     drawUI(game, stepCount);
 
 #ifdef RENDERER_USE_RAYLIB
-    if (pauseFrameOK_) {
-        EndTextureMode();
-        BeginDrawing();
-        DrawTexturePro(pauseFrame_.texture,
-                       Rectangle{ 0, 0, (float)pauseFrame_.texture.width,
-                                  (float)-pauseFrame_.texture.height },
-                       Rectangle{ 0, 0, (float)WINDOW_W, (float)WINDOW_H },
-                       Vector2{0,0}, 0, C_WHITE);
-    }
-    BeginMode2D(Camera2D{Vector2{0, 0}, screenPoint(0, 0), 0.0f, screenScale()});
+    if (offscreen) EndTextureMode();
 #ifdef RENDERER_VISUAL_TEST
     if (visualShotPath_[0] != '\0') {
         // Capture the logical render target, independent of display scaling.
-        if (pauseFrameOK_) {
-            Image image = LoadImageFromTexture(pauseFrame_.texture);
+        if (offscreen) {
+            Image image = LoadImageFromTexture(canvasFrame_.texture);
             ImageFlipVertical(&image);
             ExportImage(image, visualShotPath_);
             UnloadImage(image);
@@ -2195,8 +2216,22 @@ void renderer::render(const Game& game, int stepCount) {
         visualShotPath_[0] = '\0';
     }
 #endif
-    EndMode2D();
-    EndDrawing();
+    if (offscreen) {
+        // Keep an unchanged logical snapshot for the pause overlay.
+        if (pauseFrameOK_) {
+            BeginTextureMode(pauseFrame_);
+            ClearBackground(C_BG);
+            DrawTexturePro(canvasFrame_.texture,
+                           Rectangle{ 0, 0, (float)canvasFrame_.texture.width,
+                                      (float)-canvasFrame_.texture.height },
+                           Rectangle{ 0, 0, (float)WINDOW_W, (float)WINDOW_H },
+                           Vector2{0,0}, 0, C_WHITE);
+            EndTextureMode();
+        }
+        presentCanvas();
+    } else {
+        EndDrawing();
+    }
 #else
     std::cout << "     ";
     for (int x = 0; x < COLS; ++x) std::cout << pad7(std::to_string(x));
@@ -2233,10 +2268,10 @@ void renderer::renderMenu(int page) {
     updateMusic(page != MENU_PAUSE);
     updateButtonFeedback(page);
 #endif
+    BeginTextureMode(canvasFrame_);
     if (page == MENU_PAUSE) {
         // Pause keeps the board visible. No Model reads or snapshot comparisons:
         // the cached frame is reused until Controller returns to SCR_GAME.
-        BeginDrawing();
         ClearBackground(BLACK);
         if (pauseFrameOK_) {
             DrawTexturePro(pauseFrame_.texture,
@@ -2245,40 +2280,32 @@ void renderer::renderMenu(int page) {
                        Rectangle{ 0, 0, (float)WINDOW_W, (float)WINDOW_H },
                        Vector2{0,0}, 0, C_WHITE);
         }
-        const Vector2 origin = screenPoint(0, 0);
-        BeginMode2D(Camera2D{Vector2{0, 0}, origin, 0.0f, screenScale()});
-        drawMenuPage(page);
-        EndMode2D();
-#ifdef RENDERER_VISUAL_TEST
-        if (visualShotPath_[0] != '\0') {
-            Image image = LoadImageFromScreen();
-            ExportImage(image, visualShotPath_);
-            UnloadImage(image);
-            visualShotPath_[0] = '\0';
+    } else {
+        ClearBackground(M_BG);
+        // A quiet 24px checker/grid, rather than the board's wooden texture.
+        for (int y = 0; y < WINDOW_H; y += 24)
+            for (int x = 0; x < WINDOW_W; x += 24)
+                if ((x / 24 + y / 24) % 2 == 0)
+                    DrawRectangle(x, y, 24, 24, Fade(M_GRID, 0.17f));
+        for (int x = 0; x < WINDOW_W; x += 48) {
+            DrawRectangle(x, 0, 24, 8, M_DARK);
+            DrawRectangle(x + 24, WINDOW_H - 8, 24, 8, M_DARK);
         }
-#endif
-        EndDrawing();
-        return;
+        DrawRectangle(0, 8, WINDOW_W, 4, M_GOLD);
+        DrawRectangle(0, WINDOW_H - 12, WINDOW_W, 4, M_GOLD);
     }
-    BeginDrawing();
-    ClearBackground(BLACK);
-    const Vector2 origin = screenPoint(0, 0);
-    BeginMode2D(Camera2D{Vector2{0, 0}, origin, 0.0f, screenScale()});
-    ClearBackground(M_BG);
-    // A quiet 24px checker/grid, rather than the board's wooden texture.
-    for (int y = 0; y < WINDOW_H; y += 24)
-        for (int x = 0; x < WINDOW_W; x += 24)
-            if ((x / 24 + y / 24) % 2 == 0)
-                DrawRectangle(x, y, 24, 24, Fade(M_GRID, 0.17f));
-    for (int x = 0; x < WINDOW_W; x += 48) {
-        DrawRectangle(x, 0, 24, 8, M_DARK);
-        DrawRectangle(x + 24, WINDOW_H - 8, 24, 8, M_DARK);
-    }
-    DrawRectangle(0, 8, WINDOW_W, 4, M_GOLD);
-    DrawRectangle(0, WINDOW_H - 12, WINDOW_W, 4, M_GOLD);
     drawMenuPage(page);
-    EndMode2D();
-    EndDrawing();
+    EndTextureMode();
+#ifdef RENDERER_VISUAL_TEST
+    if (visualShotPath_[0] != '\0') {
+        Image image = LoadImageFromTexture(canvasFrame_.texture);
+        ImageFlipVertical(&image);
+        ExportImage(image, visualShotPath_);
+        UnloadImage(image);
+        visualShotPath_[0] = '\0';
+    }
+#endif
+    presentCanvas();
 #else
     // Console backend: one readable frame, no interactivity (GUI-only feature).
     std::cout << "==== JUNGLE CHESS ====\n";

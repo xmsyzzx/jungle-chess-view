@@ -291,10 +291,12 @@ private:
     Texture2D texPiece_[8];
     Texture2D texButton_[2];             // Biscuit / Christmas pixel quilting
     RenderTexture2D pauseFrame_;          // Cached board behind the pause overlay
+    RenderTexture2D canvasFrame_;         // Logical 1000x900 presentation canvas
     bool grassOK_, waterOK_, woodOK_, throneOK_, pieceOK_[8];
-    bool snowOK_, iceOK_, hatOK_, buttonOK_[2], pauseFrameOK_;
+    bool snowOK_, iceOK_, hatOK_, buttonOK_[2], pauseFrameOK_, canvasFrameOK_;
     Vector2 screenPoint(int x, int y) const;
     float screenScale() const;
+    void presentCanvas();                 // Blit the logical canvas scaled and centered
 
     void loadTextures();
     void unloadTextures();
