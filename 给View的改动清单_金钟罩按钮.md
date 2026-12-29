@@ -17,7 +17,7 @@
 | POWER（神兵附体） | `(764, 226, 128, 24)` | `renderer::hitPowerButton(px, py)` | `armPower()` → `armSkill(SKILL_POWER)` |
 
 - 按钮样式沿用状态面板五按钮（`drawButtonSkin` + 圆角阴影 / 白边 / `pixelTextCenter`），只改这一行内容，其余界面不动。
-- 瞄准中（`skillArmed_ == 1 / 2`）对应按钮高亮；技能次数为 0 时两按钮一起置灰；悬停与按下有反馈；点击音效在 `updateButtonFeedback()` 中已接入。
+- 瞄准中（`skillArmed_ == 1 / 2`）对应按钮高亮；技能次数按「方 × 技能」独立计：红/蓝各有金钟罩 3 次、神兵附体 3 次（一局合计 12 次），因此只置灰该方该技能（`game.usesleft(game.getcurrentside(), SKILL_SHIELD/SKILL_POWER) <= 0`），按钮右上角显示 `x剩余`、R/B 区分别显示 `S3 P3`；悬停与按下有反馈；点击音效在 `updateButtonFeedback()` 中已接入。
 - `skillMode_ == false`（CLASSIC 规则）时不画按钮，仍显示原来的 `CLASSIC RULES` 卡片。
 - 底部提示更新为 `CLICK SHIELD / POWER +2`；`1` / `2` 键保留为等价快捷键，按钮与快捷键共用同一动作函数，不复制技能逻辑。
 

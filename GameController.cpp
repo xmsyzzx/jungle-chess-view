@@ -316,7 +316,8 @@ void GameController::armPower()  { armSkill(SKILL_POWER); }
 void GameController::armSkill(int id) {
     if (phase_ != PHASE_PLAYING) return;                  // 结束/菜单/暂停下不能放技能
     if (!skillmode_) return;                                  // 经典模式没有技能
-    if (game_.usesleft(game_.getcurrentside()) <= 0) return;  // 没次数，不进瞄准
+    // 次数按「方 × 技能」独立计：该方该技能用完不影响另一个技能与对手
+    if (game_.usesleft(game_.getcurrentside(), id) <= 0) return;
     skillarmed_ = (skillarmed_ == id) ? -1 : id;              // 再按一次 = 取消
     hasselection_ = false;                                    // 与选子互斥
     targets_.clear(); caps_.clear();

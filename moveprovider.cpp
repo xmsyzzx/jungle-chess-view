@@ -372,7 +372,10 @@ void aigreedy::reset() {
 
 bool aigreedy::nextskill(int& id, int& x, int& y) {
     if (game_.getcurrentside() != BLUE || game_.isover()) return false;
-    if (game_.usesleft(BLUE) <= 0 || skilldone_) return false;
+    // 两种技能各自独立 3 次：分别看蓝方剩余，不会因一种用完而封死另一种
+    const int shieldLeft = game_.usesleft(BLUE, SKILL_SHIELD);
+    const int powerLeft  = game_.usesleft(BLUE, SKILL_POWER);
+    if (shieldLeft + powerLeft <= 0 || skilldone_) return false;
     skilldone_ = true;                    // 每回合最多评估一次，避免逐帧重复计算
 
     const sim s = toSim(game_);
@@ -386,7 +389,7 @@ bool aigreedy::nextskill(int& id, int& x, int& y) {
             const bool threat = underAttack(s, RED, px, py);
 
             // 金钟罩：保护正被威胁的高价值兽，或护送临近红穴的主力
-            if (p.shield == 0) {
+            if (p.shield == 0 && shieldLeft > 0) {
                 int gain = 0;
                 if (threat && VAL[p.rank] >= 150)
                     gain = VAL[p.rank] * 7 / 10;
@@ -399,7 +402,7 @@ bool aigreedy::nextskill(int& id, int& x, int& y) {
             }
 
             // 神兵附体：打开吃子或强化进攻
-            if (p.power == 0) {
+            if (p.power == 0 && powerLeft > 0) {
                 const int gain = powerGain(s, px, py);
                 if (gain > bestGain) {
                     bestGain = gain; bestId = SKILL_POWER;

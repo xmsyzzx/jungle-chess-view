@@ -12,6 +12,8 @@
 #include <cstdlib>   // std::rand
 #include <ostream>
 #include <istream>
+#include <sstream>
+#include <string>
 #include <vector>
 
 // ---------- 增益多态类族 ----------
@@ -30,7 +32,7 @@ int      powerbuff::turnsleft()  const { return turns_; }
 void     powerbuff::tick()             { if (turns_ > 0) --turns_; }
 
 namespace {
-    const int USES_PER_SIDE  = 3;   // 每方每局技能次数
+    const int USES_PER_SKILL = 3;   // 每方每种技能每局各 3 次（红/蓝、SHIELD/POWER 独立）
     const int BUFF_TURNS     = 2;   // 增益持续回合
     const int WIND_TURNS     = 2;   // 每阵风持续回合
     const int POWER_BONUS    = 2;   // 神兵附体战力加成
@@ -60,8 +62,9 @@ void skill::clearbuffs() {
 
 void skill::reset() {
     clearbuffs();
-    usesleft_[RED]  = USES_PER_SIDE;
-    usesleft_[BLUE] = USES_PER_SIDE;
+    for (int s = RED; s <= BLUE; ++s)
+        for (int id = SKILL_SHIELD; id <= SKILL_POWER; ++id)
+            usesleft_[s][id] = USES_PER_SKILL;
     wind_.dir_       = WIND_CALM;    // 首回合无风，回归标准规则
     wind_.favor_     = WS_BOTH;
     wind_.turnsleft_ = 0;
@@ -94,8 +97,8 @@ void skill::onturn() {
 bool skill::useskill(side s, int id, int x, int y) {
     if (s != g_.currentside_ || g_.state_ != RUNNING) return false;
     if (s != RED && s != BLUE) return false;
-    if (usesleft_[s] <= 0) return false;
     if (id != SKILL_SHIELD && id != SKILL_POWER) return false;
+    if (usesleft_[s][id] <= 0) return false;
 
     const piece* p = g_.board_.pieceat(x, y);
     if (p == nullptr || !p->isalive() || p->getside() != s) return false;
@@ -107,7 +110,7 @@ bool skill::useskill(side s, int id, int x, int y) {
     if (id == SKILL_SHIELD) buffs_[p] = new shieldbuff(BUFF_TURNS);
     else                    buffs_[p] = new powerbuff(POWER_BONUS, BUFF_TURNS);
 
-    --usesleft_[s];
+    --usesleft_[s][id];
     return true;
 }
 
@@ -143,15 +146,23 @@ bool skill::allowjump(const piece& p, int dx, int dy) const {
 }
 
 const windstate& skill::getwind() const { return wind_; }
+int skill::usesleft(side s, int id) const {
+    if (s != RED && s != BLUE) return 0;
+    if (id != SKILL_SHIELD && id != SKILL_POWER) return 0;
+    return usesleft_[s][id];
+}
 int skill::usesleft(side s) const {
-    return (s == RED || s == BLUE) ? usesleft_[s] : 0;
+    if (s != RED && s != BLUE) return 0;
+    return usesleft_[s][SKILL_SHIELD] + usesleft_[s][SKILL_POWER];
 }
 
 // ---------- 序列化（供 saveload V2 追加段）----------
-// 格式：风 dir favor turnsleft / 次数 red blue / buff 数量 / 每条 side rank kind bonus turns
+// 格式：风 dir favor turnsleft / 次数 R_SHIELD R_POWER B_SHIELD B_POWER /
+//       buff 数量 / 每条 side rank kind bonus turns
 void skill::serialize(std::ostream& f) const {
     f << (int)wind_.dir_ << " " << (int)wind_.favor_ << " " << wind_.turnsleft_ << "\n";
-    f << usesleft_[RED] << " " << usesleft_[BLUE] << "\n";
+    f << usesleft_[RED][SKILL_SHIELD] << " " << usesleft_[RED][SKILL_POWER] << " "
+      << usesleft_[BLUE][SKILL_SHIELD] << " " << usesleft_[BLUE][SKILL_POWER] << "\n";
     f << buffs_.size() << "\n";
     for (std::map<const piece*, buff*>::const_iterator it = buffs_.begin(); it != buffs_.end(); ++it) {
         const piece* p = it->first;
@@ -162,9 +173,25 @@ void skill::serialize(std::ostream& f) const {
 }
 
 bool skill::deserialize(std::istream& f, const game& g) {
-    int d, fa, tl, ur, ub, cnt;
+    int d, fa, tl, cnt;
     if (!(f >> d >> fa >> tl) || d < 0 || d > 4 || fa < 0 || fa > 2) return false;
-    if (!(f >> ur >> ub) || ur < 0 || ub < 0) return false;
+
+    // 次数行：新格式 4 个整数（R_S R_P B_S B_P）；兼容旧档的 2 个（R 总 / B 总）
+    int first = -1;
+    if (!(f >> first) || first < 0 || first > USES_PER_SKILL) return false;
+    std::string rest;
+    std::getline(f, rest);
+    std::istringstream ls(rest);
+    std::vector<int> nums;
+    for (int v; ls >> v; ) nums.push_back(v);
+    int rs, rp, bs, bp;
+    if (nums.size() == 3) {                 // 新格式：first + 其余 3 个
+        rs = first; rp = nums[0]; bs = nums[1]; bp = nums[2];
+    } else if (nums.size() == 1) {          // 旧格式：双方共用池 → 每种技能各自同样次数
+        rs = rp = first; bs = bp = nums[0];
+    } else return false;
+    if (rp < 0 || rp > USES_PER_SKILL || bs < 0 || bs > USES_PER_SKILL ||
+        bp < 0 || bp > USES_PER_SKILL) return false;
     if (!(f >> cnt) || cnt < 0) return false;
 
     // 先全部读入并校验，再改动状态（只读一遍流）
@@ -182,8 +209,10 @@ bool skill::deserialize(std::istream& f, const game& g) {
     wind_.dir_ = (winddir)d;
     wind_.favor_ = (windside)fa;
     wind_.turnsleft_ = tl;
-    usesleft_[RED] = ur;
-    usesleft_[BLUE] = ub;
+    usesleft_[RED][SKILL_SHIELD]  = rs;
+    usesleft_[RED][SKILL_POWER]   = rp;
+    usesleft_[BLUE][SKILL_SHIELD] = bs;
+    usesleft_[BLUE][SKILL_POWER]  = bp;
 
     for (size_t i = 0; i < rows.size(); ++i) {
         const rec& x = rows[i];

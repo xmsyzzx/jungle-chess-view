@@ -229,6 +229,9 @@ bool game::useskill(int id, int x, int y) {
 int game::usesleft(side s) const {
     return skill_->usesleft(s);
 }
+int game::usesleft(side s, int id) const {
+    return skill_->usesleft(s, id);
+}
 const skill& game::getskill() const {
     return *skill_;
 }

@@ -1964,15 +1964,18 @@ void renderer::drawSkillStatus(const Game& game) {
     // + large pixel label) so they never blend into the card background.
     // The action arm, legality, cost and cast live in Controller/Model, never
     // here; skillArmed_ == 1/2 highlights the armed button.
-    pixelText("SKILLS LEFT", x + 10, y + 6, 1, lab);
+    pixelText("SKILLS LEFT (3 EACH)", x + 10, y + 6, 1, lab);
     const StatusButton skillBtns[2] = { SHIELD_BTN, POWER_BTN };
     const char* skillKeys[2] = { "1", "2" };
-    bool disabled = false;
+    // 每方、每种技能各自 3 次，互不占用；按钮只显示当前方该技能的剩余次数
+    int left[2] = { -1, -1 };
 #ifdef RENDERER_HAS_SKILLS
-    disabled = game.usesleft(game.getcurrentside()) <= 0;
+    left[0] = game.usesleft(game.getcurrentside(), SKILL_SHIELD);
+    left[1] = game.usesleft(game.getcurrentside(), SKILL_POWER);
 #endif
     for (int i = 0; i < 2; ++i) {
         const StatusButton& b = skillBtns[i];
+        const bool disabled = (left[i] == 0);
         const bool hover  = inButton(b, mouseX_, mouseY_);
         const bool active = (skillArmed_ == i + 1);
         const bool held   = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON);
@@ -1999,8 +2002,12 @@ void renderer::drawSkillStatus(const Game& game) {
         pixelTextCenter(caption.c_str(), b.x + b.w / 2,
                         b.y + (b.h - 14) / 2 + dy, 2,
                         disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
-        if (!disabled)
-            pixelText(skillKeys[i], b.x + b.w - 9, b.y + 2, 1, Fade(C_TEXT, 0.72f));
+        if (left[i] >= 0) {
+            const std::string cnt = std::string("x") + std::to_string(left[i]);
+            pixelText(cnt.c_str(), b.x + b.w - 24, b.y + 2, 1,
+                      disabled ? C_MUTED : Fade(C_TEXT, 0.85f));
+        }
+        pixelText(skillKeys[i], b.x + b.w - 8, b.y + 2, 1, Fade(C_TEXT, 0.72f));
     }
 
     const int cy = y + 51;
@@ -2008,15 +2015,24 @@ void renderer::drawSkillStatus(const Game& game) {
     pixelText("R", x + 13, cy, 2, Color{174,112,102,255});
     pixelText("B", x + 167, cy, 2, Color{101,145,173,255});
 #ifdef RENDERER_HAS_SKILLS
-    const std::string ur = std::to_string(game.usesleft(RED));
-    const std::string ub = std::to_string(game.usesleft(BLUE));
-    pixelText(ur.c_str(), x + 42, cy - 1, 3, C_TEXT);
-    pixelText(ub.c_str(), x + 196, cy - 1, 3, C_TEXT);
+    // 两方 × 两技能：S = 金钟罩，P = 神兵附体，每种各 3 格独立计数
+    const int rs = game.usesleft(RED, SKILL_SHIELD);
+    const int rp = game.usesleft(RED, SKILL_POWER);
+    const int bs = game.usesleft(BLUE, SKILL_SHIELD);
+    const int bp = game.usesleft(BLUE, SKILL_POWER);
+    const std::string rt = "S" + std::to_string(rs) + " P" + std::to_string(rp);
+    const std::string bt = "S" + std::to_string(bs) + " P" + std::to_string(bp);
+    pixelText(rt.c_str(), x + 33, cy + 1, 1, C_TEXT);
+    pixelText(bt.c_str(), x + 187, cy + 1, 1, C_TEXT);
     for (int i = 0; i < 3; ++i) {
-        DrawRectangle(x + 70 + i * 9, cy + 3, 5, 12,
-                      i < game.usesleft(RED) ? C_RED : C_LINE);
-        DrawRectangle(x + 224 + i * 9, cy + 3, 5, 12,
-                      i < game.usesleft(BLUE) ? C_BLUE : C_LINE);
+        DrawRectangle(x + 33 + i * 8, cy + 12, 6, 8,
+                      i < rs ? Color{214,168,84,255} : C_LINE);
+        DrawRectangle(x + 61 + i * 8, cy + 12, 6, 8,
+                      i < rp ? C_RED : C_LINE);
+        DrawRectangle(x + 187 + i * 8, cy + 12, 6, 8,
+                      i < bs ? Color{214,168,84,255} : C_LINE);
+        DrawRectangle(x + 215 + i * 8, cy + 12, 6, 8,
+                      i < bp ? C_BLUE : C_LINE);
     }
     const windstate& wind = game.getskill().getwind();
     const std::string wl = windLabel(wind.dir_);
@@ -2138,9 +2154,11 @@ void renderer::drawUI(const Game& game, int stepCount) {
     if (skillMode_) {
         const skill& sk = game.getskill();
         const windstate& wind = sk.getwind();
-        consoleUI_.push_back("SKILLS: RED " + std::to_string(game.usesleft(RED)) +
-                             " / BLUE " + std::to_string(game.usesleft(BLUE)) +
-                             "  [1 SHIELD / 2 POWER +2]");
+        consoleUI_.push_back("SKILLS: R S" + std::to_string(game.usesleft(RED, SKILL_SHIELD)) +
+                             " P" + std::to_string(game.usesleft(RED, SKILL_POWER)) +
+                             " / B S" + std::to_string(game.usesleft(BLUE, SKILL_SHIELD)) +
+                             " P" + std::to_string(game.usesleft(BLUE, SKILL_POWER)) +
+                             "  [3 EACH / 1 SHIELD / 2 POWER +2]");
         consoleUI_.push_back(std::string("WIND  : ") + windLabel(wind.dir_) +
                              " / " + windSideLabel(wind.favor_) + " / " +
                              std::to_string(wind.turnsleft_) + " TURNS");

@@ -49,7 +49,8 @@ public:
 
     // ---- 技能模块只读入口（View / Controller 取展示数据）----
     bool useskill(int id, int x, int y);   // 当前方放技能，转发给 skill_
-    int  usesleft(side s) const;           // 该方剩余技能次数
+    int  usesleft(side s) const;           // 该方剩余技能总次数（两种技能合计）
+    int  usesleft(side s, int id) const;   // 该方某一种技能的剩余次数
     // 风向与增益明细在 skill.h 里，调用方 include "skill.h" 后访问 getskill()
     const skill& getskill() const;
 };

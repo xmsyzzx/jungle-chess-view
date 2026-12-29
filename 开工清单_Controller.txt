@@ -110,7 +110,9 @@
     bool caneat(const piece&, const piece&) const;
     bool trymove(int,int,int,int);                 // 走子，成功返回 true
     void checkwin();              void switchturn(); void restart();
-    bool useskill(int id, int x, int y); int usesleft(side s) const;
+    bool useskill(int id, int x, int y);
+    int usesleft(side s) const;               // 该方两种技能合计
+    int usesleft(side s, int id) const;       // 该方某一种技能剩余（每方每技能各 3 次）
     const skill& getskill() const;
 
   【piece.h / board.h —— 选中判断与棋谱用】

@@ -96,7 +96,8 @@ public:
     bool allowjump(const piece& p, int dx, int dy) const;  // 跳河是否符合风向
 
     const windstate& getwind() const;
-    int usesleft(side s) const;
+    int usesleft(side s, int id) const;        // 该方某个技能的剩余次数
+    int usesleft(side s) const;                // 该方两个技能的剩余总次数
 
     // 供 saveload.cpp 调用（V2 存档追加段）
     void serialize(std::ostream& f) const;
@@ -108,7 +109,7 @@ private:
 
     game& g_;
     windstate wind_;
-    int usesleft_[2];                          // 每方剩余技能次数
+    int usesleft_[2][2];                       // [side][skillid]：每方每种技能各 3 次
     std::map<const piece*, buff*> buffs_;      // 增益挂在兽上，不动 piece 类
 };
 
