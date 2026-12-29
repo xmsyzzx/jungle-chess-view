@@ -133,6 +133,14 @@ public:
     void shutdown();
     bool shouldClose() const;
 
+    // ---- Fullscreen presentation (B: scale/draw, C: route F11 and input) ----
+    // The logical UI remains 1000x900. These functions do not change Model,
+    // page, hit rectangles, or Controller state. C must call windowToLogical()
+    // for every raw mouse coordinate, including hover.
+    void toggleFullscreen();
+    bool isFullscreen() const;
+    void windowToLogical(int sx, int sy, int& lx, int& ly) const;
+
     // ---- Core functions required by the division doc ----
     void drawBoard(const Board& board);   // 9 rows x 7 cols + river + traps + dens
     void drawPieces(const Board& board);  // living pieces only, red/blue distinct
@@ -283,6 +291,8 @@ private:
     RenderTexture2D pauseFrame_;          // Cached board behind the pause overlay
     bool grassOK_, waterOK_, woodOK_, throneOK_, pieceOK_[8];
     bool snowOK_, iceOK_, hatOK_, buttonOK_[2], pauseFrameOK_;
+    Vector2 screenPoint(int x, int y) const;
+    float screenScale() const;
 
     void loadTextures();
     void unloadTextures();

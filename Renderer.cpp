@@ -361,6 +361,17 @@ void menuNote(int x, int y, int s, Color c, bool pair) {
 #endif
 
 // ---------------- Pure presentation mappings ----------------
+// The UI always uses the original 1000x900 logical coordinate system. Only
+// the screen transform changes in fullscreen; no hit rectangle is rescaled.
+void logicalToWindow(int lx, int ly, int& sx, int& sy) {
+    const float scale = (std::min)(static_cast<float>(GetScreenWidth()) / renderer::WINDOW_W,
+                                   static_cast<float>(GetScreenHeight()) / renderer::WINDOW_H);
+    const float ox = (GetScreenWidth() - renderer::WINDOW_W * scale) * 0.5f;
+    const float oy = (GetScreenHeight() - renderer::WINDOW_H * scale) * 0.5f;
+    sx = static_cast<int>(ox + lx * scale);
+    sy = static_cast<int>(oy + ly * scale);
+}
+
 // Raylib default font has no CJK glyphs; all UI text is ASCII / English.
 std::string labelOf(rank r) {
     switch (r) {
@@ -607,6 +618,60 @@ bool renderer::shouldClose() const {
 #endif
 }
 
+void renderer::toggleFullscreen() {
+#ifdef RENDERER_USE_RAYLIB
+    if (!inited_) return;
+    // Borderless fullscreen keeps the logical canvas unchanged and avoids an
+    // exclusive display-mode switch. Restore the original size before leaving.
+    if (IsWindowState(FLAG_BORDERLESS_WINDOWED)) {
+        ClearWindowState(FLAG_BORDERLESS_WINDOWED);
+        SetWindowSize(WINDOW_W, WINDOW_H);
+        SetWindowPosition(40, 40);
+    } else {
+        const int monitor = GetCurrentMonitor();
+        SetWindowSize(GetMonitorWidth(monitor), GetMonitorHeight(monitor));
+        SetWindowPosition(GetMonitorPosition(monitor).x,
+                          GetMonitorPosition(monitor).y);
+        SetWindowState(FLAG_BORDERLESS_WINDOWED);
+    }
+#endif
+}
+
+bool renderer::isFullscreen() const {
+#ifdef RENDERER_USE_RAYLIB
+    return inited_ && IsWindowState(FLAG_BORDERLESS_WINDOWED);
+#else
+    return false;
+#endif
+}
+
+// Shared transform for raylib input and render commands. Existing hit tests
+// continue to receive logical coordinates and need no layout-specific cases.
+Vector2 renderer::screenPoint(int x, int y) const {
+    int sx, sy;
+    logicalToWindow(x, y, sx, sy);
+    return Vector2{static_cast<float>(sx), static_cast<float>(sy)};
+}
+
+float renderer::screenScale() const {
+    return (std::min)(static_cast<float>(GetScreenWidth()) / WINDOW_W,
+                      static_cast<float>(GetScreenHeight()) / WINDOW_H);
+}
+
+void renderer::windowToLogical(int sx, int sy, int& lx, int& ly) const {
+#ifdef RENDERER_USE_RAYLIB
+    const float scale = (std::min)(static_cast<float>(GetScreenWidth()) / WINDOW_W,
+                                   static_cast<float>(GetScreenHeight()) / WINDOW_H);
+    const float ox = (GetScreenWidth() - WINDOW_W * scale) * 0.5f;
+    const float oy = (GetScreenHeight() - WINDOW_H * scale) * 0.5f;
+    lx = static_cast<int>((sx - ox) / scale);
+    ly = static_cast<int>((sy - oy) / scale);
+#else
+    lx = sx;
+    ly = sy;
+#endif
+}
+
 // ============================================================
 //  Utility functions
 // ============================================================
@@ -674,7 +739,14 @@ void renderer::clearSelection() {
     targets_.clear();
     capTargets_.clear();
 }
-void renderer::setMousePos(int px, int py) { mouseX_ = px; mouseY_ = py; }
+void renderer::setMousePos(int px, int py) {
+#ifdef RENDERER_USE_RAYLIB
+    windowToLogical(px, py, mouseX_, mouseY_);
+#else
+    mouseX_ = px;
+    mouseY_ = py;
+#endif
+}
 
 // Input stays in the Controller; the View only responds to its own button visuals.
 void renderer::playButtonSound(bool back) {
@@ -2076,10 +2148,10 @@ void renderer::render(const Game& game, int stepCount) {
                        Rectangle{ 0, 0, (float)WINDOW_W, (float)WINDOW_H },
                        Vector2{0,0}, 0, C_WHITE);
     }
+    BeginMode2D(Camera2D{Vector2{0, 0}, screenPoint(0, 0), 0.0f, screenScale()});
 #ifdef RENDERER_VISUAL_TEST
     if (visualShotPath_[0] != '\0') {
-        // Render-target readback is deterministic; the front buffer can already
-        // have been discarded by a headless driver at this point.
+        // Capture the logical render target, independent of display scaling.
         if (pauseFrameOK_) {
             Image image = LoadImageFromTexture(pauseFrame_.texture);
             ImageFlipVertical(&image);
@@ -2091,6 +2163,7 @@ void renderer::render(const Game& game, int stepCount) {
         visualShotPath_[0] = '\0';
     }
 #endif
+    EndMode2D();
     EndDrawing();
 #else
     std::cout << "     ";
@@ -2132,6 +2205,7 @@ void renderer::renderMenu(int page) {
         // Pause keeps the board visible. No Model reads or snapshot comparisons:
         // the cached frame is reused until Controller returns to SCR_GAME.
         BeginDrawing();
+        ClearBackground(BLACK);
         if (pauseFrameOK_) {
             DrawTexturePro(pauseFrame_.texture,
                        Rectangle{ 0, 0, (float)pauseFrame_.texture.width,
@@ -2139,7 +2213,10 @@ void renderer::renderMenu(int page) {
                        Rectangle{ 0, 0, (float)WINDOW_W, (float)WINDOW_H },
                        Vector2{0,0}, 0, C_WHITE);
         }
+        const Vector2 origin = screenPoint(0, 0);
+        BeginMode2D(Camera2D{Vector2{0, 0}, origin, 0.0f, screenScale()});
         drawMenuPage(page);
+        EndMode2D();
 #ifdef RENDERER_VISUAL_TEST
         if (visualShotPath_[0] != '\0') {
             Image image = LoadImageFromScreen();
@@ -2152,6 +2229,9 @@ void renderer::renderMenu(int page) {
         return;
     }
     BeginDrawing();
+    ClearBackground(BLACK);
+    const Vector2 origin = screenPoint(0, 0);
+    BeginMode2D(Camera2D{Vector2{0, 0}, origin, 0.0f, screenScale()});
     ClearBackground(M_BG);
     // A quiet 24px checker/grid, rather than the board's wooden texture.
     for (int y = 0; y < WINDOW_H; y += 24)
@@ -2165,6 +2245,7 @@ void renderer::renderMenu(int page) {
     DrawRectangle(0, 8, WINDOW_W, 4, M_GOLD);
     DrawRectangle(0, WINDOW_H - 12, WINDOW_W, 4, M_GOLD);
     drawMenuPage(page);
+    EndMode2D();
     EndDrawing();
 #else
     // Console backend: one readable frame, no interactivity (GUI-only feature).
