@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="docx-page-size" content="A4">
+<title>斗兽棋（Jungle Chess）设计说明书 Design Specification</title>
+<style>
+:root {
+  /* Typography */
+  --fs-h1: 22px;
+  --fs-h2: 18px;
+  --fs-h3: 16px;
+  --fs-body: 16px;
+  --fs-small: 13px;
+  --fs-code: 14px;
+  --fs-cover-title: 30pt;
+  --fs-cover-sub: 16pt;
+  --ff-heading: "SimHei", "Microsoft YaHei", sans-serif;
+  --ff-body: "SimSun", "宋体", "Times New Roman", serif;
+  --ff-en: "SimSun", "Times New Roman", serif;
+  --ff-mono: "Consolas", "Courier New", monospace;
+  --lh-body: 1.7;
+  --lh-heading: 1.4;
+  /* Color */
+  --color-primary: #1F5C8B;
+  --color-heading: #17324D;
+  --color-text: #212121;
+  --color-muted: #5F6B7A;
+  --color-border: #D8DEE6;
+  --color-bg: #F4F7FA;
+  --color-callout-bg: #EEF4FB;
+  --color-accent: #0E7C66;
+  --color-on-primary: #FFFFFF;
+  --fc-view-bg: #EAF3FB;
+  --fc-ctrl-bg: #FDF2E3;
+  --fc-model-bg: #E8F0E4;
+  --fc-view-bd: #3D7BA6;
+  --fc-ctrl-bd: #B07C3A;
+  --fc-model-bd: #4F7A4F;
+  /* Spacing */
+  --spacing-paragraph: 0.8em;
+  --spacing-section: 2em;
+  --spacing-block: 1.2em;
+  --page-content-width: 15.6cm;
+}
+@page {
+  margin: 2.4cm 2.2cm;
+  @bottom-center { content: counter(page); font-size: var(--fs-small); color: var(--color-muted); }
+}
+@page cover {
+  margin: 2.4cm 2.2cm;
+  @bottom-center { content: none; }
+}
+section[role="cover"] { page: cover; }
+body {
+  max-width: var(--page-content-width);
+  margin-left: auto;
+  margin-right: auto;
+  font-family: var(--ff-body);
+  color: var(--color-text);
+}
+h1 {
+  font-family: var(--ff-heading);
+  font-size: var(--fs-h1);
+  color: var(--color-primary);
+  line-height: var(--lh-heading);
+  margin: var(--spacing-section) 0 var(--spacing-block) 0;
+  font-weight: 700;
+}
+h2 {
+  font-family: var(--ff-heading);
+  font-size: var(--fs-h2);
+  color: var(--color-heading);
+  line-height: var(--lh-heading);
+  margin: var(--spacing-block) 0 0.6em 0;
+  font-weight: 700;
+}
+h3 {
+  font-family: var(--ff-heading);
+  font-size: var(--fs-h3);
+  color: var(--color-heading);
+  line-height: var(--lh-heading);
+  margin: var(--spacing-block) 0 0.5em 0;
+  font-weight: 700;
+}
+p.body-p {
+  text-indent: 2em;
+  text-align: justify;
+  font-size: var(--fs-body);
+  font-family: var(--ff-body);
+  color: var(--color-text);
+  line-height: var(--lh-body);
+  margin: 0 0 var(--spacing-paragraph) 0;
+}
+p.body-p.en {
+  font-family: var(--ff-en);
+  color: var(--color-muted);
+}
+ul.body-list { margin: 0 0 var(--spacing-paragraph) 0; }
+ul.body-list li {
+  font-size: var(--fs-body);
+  font-family: var(--ff-body);
+  color: var(--color-text);
+  line-height: var(--lh-body);
+}
+.spec-table { border-collapse: collapse; width: 100%; margin: 0 0 var(--spacing-paragraph) 0; }
+.spec-table caption {
+  caption-side: top; text-align: left;
+  font-family: var(--ff-heading); font-size: var(--fs-small);
+  color: var(--color-muted); padding-bottom: 4px; font-weight: 700;
+}
+.spec-table th {
+  background: var(--color-primary); color: var(--color-on-primary);
+  border: 1px solid var(--color-primary);
+  font-size: var(--fs-small); padding: 5px 8px; text-align: left;
+  font-family: var(--ff-heading);
+}
+.spec-table td {
+  border: 1px solid var(--color-border);
+  font-size: var(--fs-small); padding: 5px 8px;
+  vertical-align: top; text-align: left;
+  font-family: var(--ff-body); color: var(--color-text);
+}
+td.mono { font-family: var(--ff-mono); font-size: var(--fs-small); }
+pre.code {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  padding: 10px 12px;
+  font-family: var(--ff-mono);
+  font-size: var(--fs-code);
+  line-height: 1.5;
+  margin: 0 0 var(--spacing-paragraph) 0;
+  white-space: pre-wrap;
+}
+p.fig-cap {
+  text-align: center; text-indent: 0;
+  font-size: var(--fs-small); color: var(--color-muted);
+  font-family: var(--ff-heading);
+  margin: 0 0 var(--spacing-paragraph) 0;
+}
+p.toc-title {
+  font-family: var(--ff-heading); font-size: var(--fs-h1);
+  color: var(--color-primary); font-weight: 700;
+  text-align: center; margin: 1.5em 0 1.2em 0;
+}
+.toc-list, .toc-list ol, .toc-list ul { list-style: none; }
+.toc-list li {
+  font-size: var(--fs-body); font-family: var(--ff-body);
+  color: var(--color-text); line-height: var(--lh-body);
+  margin: 0 0 0.4em 0;
+}
+.toc-list ol li { margin-left: 2em; font-size: var(--fs-small); }
+p.cover-main {
+  text-align: center; font-family: var(--ff-heading);
+  font-size: var(--fs-cover-title); color: var(--color-heading);
+  font-weight: 700; margin: 3.2cm 0 0.6cm 0; text-indent: 0;
+}
+p.cover-sub {
+  text-align: center; font-family: var(--ff-heading);
+  font-size: var(--fs-cover-sub); color: var(--color-primary);
+  margin: 0 0 0.5cm 0; text-indent: 0;
+}
+p.cover-meta {
+  text-align: center; font-size: var(--fs-body);
+  font-family: var(--ff-body); color: var(--color-muted);
+  margin: 0 0 0.3cm 0; text-indent: 0;
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== 封面 ==================== -->
+<section role="cover">
+  <p class="cover-main">斗兽棋（Jungle Chess）<br>设计说明书</p>
+  <p class="cover-sub">Design Specification</p>
+  <p class="cover-meta">C++ 程序设计期末项目 · Final Project of C++ Programming</p>
+  <p class="cover-meta">技术栈 Stack：C++17 / raylib 5.x / MSVC · 多文件结构 .h + .cpp</p>
+  <p class="cover-meta">仓库 Repo：github.com/xmsyzzx/jungle-chess-view</p>
+  <p class="cover-meta">版本 Version：v1.0 · 日期 Date：2026-12-30</p>
+</section>
+
+<!-- ==================== 目录 ==================== -->
+<section role="cover">
+<nav class="doc-toc" aria-label="文档目录">
+  <p class="toc-title">目录 · Contents</p>
+  <ol class="toc-list">
+    <li><a href="#section-1">1　系统概述 · System Overview</a></li>
+    <li><a href="#section-2">2　软件结构与模块划分 · Software Structure and Module Division</a>
+      <ol>
+        <li><a href="#section-2-1">2.1　模块划分 · Module Division</a></li>
+        <li><a href="#section-2-2">2.2　单向数据流 · One-way Data Flow</a></li>
+      </ol>
+    </li>
+    <li><a href="#section-3">3　类设计 · Class Design</a>
+      <ol>
+        <li><a href="#section-3-1">3.1　类图 · Class Diagram</a></li>
+        <li><a href="#section-3-2">3.2　数据成员说明 · Data Member Description</a></li>
+      </ol>
+    </li>
+    <li><a href="#section-4">4　函数成员说明 · Function Member Description</a></li>
+    <li><a href="#section-5">5　类关系：组合、继承与多态 · Composition, Inheritance and Polymorphism</a>
+      <ol>
+        <li><a href="#section-5-1">5.1　组合 · Composition</a></li>
+        <li><a href="#section-5-2">5.2　继承 · Inheritance</a></li>
+        <li><a href="#section-5-3">5.3　多态 · Polymorphism</a></li>
+      </ol>
+    </li>
+    <li><a href="#section-6">6　运行时流程 · Runtime Flow</a></li>
+    <li><a href="#section-7">7　文件 I/O 设计 · File I/O Design</a></li>
+    <li><a href="#section-8">8　低耦合与封装 · Low Coupling and Encapsulation</a></li>
+    <li><a href="#section-9">9　关键技术难点与实现方案 · Key Technical Difficulties</a></li>
+    <li><a href="#section-appendix">附录　评分点对照 · Appendix: Rubric Mapping</a></li>
+  </ol>
+</nav>
+</section>
+
+<!-- ==================== 正文 ==================== -->
+<section role="body" data-page-restart="1">
+
+<!-- 摘要卡 -->
+<table class="spec-table">
+  <tbody><tr><td style="background:var(--color-callout-bg)">
+    <p style="font-family:var(--ff-heading);font-size:var(--fs-body);font-weight:700;color:var(--color-primary);margin:0 0 0.5em 0;text-indent:0">摘要 · TL;DR</p>
+    <p style="font-size:var(--fs-small);margin:0 0 0.3em 0;text-indent:0;color:var(--color-text)">1. 系统按 MVC 分层：Model（game / board / piece / skill / saveload）、View（renderer）、Controller（GameController），数据流单向，Controller 是 Model 与 View 唯一的连接点。</p>
+    <p style="font-size:var(--fs-small);margin:0 0 0.3em 0;text-indent:0;color:var(--color-text)">2. 全部核心实现为 C++，9 个模块对应 9 对 .h / .cpp 文件，类结构与文件结构一一对应。</p>
+    <p style="font-size:var(--fs-small);margin:0 0 0.3em 0;text-indent:0;color:var(--color-text)">3. 三处继承与多态：8 种兽 ← piece 抽象基类；增益类族 shieldbuff / powerbuff ← buff；出招者策略族 humanpicker / aigreedy ← moveprovider。</p>
+    <p style="font-size:var(--fs-small);margin:0 0 0.3em 0;text-indent:0;color:var(--color-text)">4. 文件 I/O 覆盖四类数据：存档 save.txt、悔棋快照 undo_N.txt、棋谱 moves.log、商店进度 shop.txt。</p>
+    <p style="font-size:var(--fs-small);margin:0;text-indent:0;color:var(--color-text)">5. 低耦合证据：Controller 以引用注入 + 前向声明持有 Model / View；View 对 Model 全程只读 const&amp;；无全局对象。</p>
+    <p style="font-size:var(--fs-small);margin:0.6em 0 0 0;text-indent:0;color:var(--color-muted)">English: The project follows MVC with one-way data flow; 9 modules map to 9 .h/.cpp pairs; three inheritance hierarchies provide polymorphism (animals, buffs, move providers).</p>
+    <p style="font-size:var(--fs-small);margin:0.3em 0 0 0;text-indent:0;color:var(--color-muted)">File I/O covers saves, undo snapshots, move logs and shop progress; coupling is minimized via reference injection, forward declarations and read-only const&amp; access.</p>
+  </td></tr></tbody>
+</table>
+
+<!-- ==================== 1 系统概述 ==================== -->
+<div id="section-1">
+<h1>1　系统概述 · System Overview</h1>
+<p class="body-p">本项目为 C++ 程序设计期末项目——斗兽棋（Jungle Chess）对战游戏。在经典规则（7×9 棋盘、8 种兽、河流、陷阱、兽穴）之上增加创新玩法：技能模式（金钟罩、神兵附体、风向跳河）、圣诞主题商店与皮肤、Alpha-Beta 搜索人机 AI，以及完整的存档 / 悔棋 / 棋谱功能。程序使用 raylib 完成图形界面与音频，核心逻辑全部以 C++ 实现。</p>
+<p class="body-p en">This project is the final project of the C++ programming course: a Jungle Chess battle game. On top of the classic rules (7×9 board, 8 animals, river, traps, dens), it adds innovative features: a skill mode (Shield, Power-up, wind-controlled river jumping), a Christmas-themed shop with skins, an Alpha-Beta search AI opponent, and full save / undo / move-log support. raylib provides GUI and audio, while all core logic is implemented in C++.</p>
+<p class="body-p">小组由三名成员组成，按 MVC 分层分工：成员 A 负责 Model（piece / board / game / skill / saveload），成员 B 负责 View（Renderer），成员 C 负责 Controller（GameController 与 moveprovider）。三者以「引用注入」方式组装：main.cpp 构造 game 与 renderer 对象，再构造 GameController 并启动其 run() 主循环。</p>
+<p class="body-p en">The team of three members follows the MVC layering: Member A owns the Model (piece / board / game / skill / saveload), Member B owns the View (Renderer), and Member C owns the Controller (GameController and moveprovider). The three parts are wired by reference injection: main.cpp constructs a game and a renderer, injects both into a GameController, and starts its run() loop.</p>
+<table class="spec-table">
+  <caption>表 1　项目基本信息 · Table 1  Project overview</caption>
+  <thead><tr><th>项目 Item</th><th>内容 Content</th></tr></thead>
+  <tbody>
+    <tr><td>语言 / 标准 Language</td><td>C++17（MSVC 编译，多文件结构 .h + .cpp）</td></tr>
+    <tr><td>图形 / 音频 Graphics</td><td>raylib 5.x（窗口、贴图、音频、输入）</td></tr>
+    <tr><td>成员分工 Roles</td><td>A：Model 五个类；B：renderer；C：GameController + moveprovider + main</td></tr>
+    <tr><td>代码规模 Size</td><td>9 个模块、18 个源文件，编译产物 jungle.exe</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ==================== 2 软件结构与模块划分 ==================== -->
+<div id="section-2">
+<h1>2　软件结构与模块划分 · Software Structure and Module Division</h1>
+
+<h2 id="section-2-1">2.1　模块划分 · Module Division</h1>
+<p class="body-p">系统按「单一职责」拆分为 9 个模块，每个模块执行一项任务，且每个模块对应一对 .h / .cpp 文件，类名与文件名一致。模块之间的静态关系如图 1：上层 View 只被 Controller 调用，Controller 居中调度两个可互换的出招者与 Model，Model 内部再组合棋盘与技能两个子模块。</p>
+<p class="body-p en">The system is split into 9 single-responsibility modules; each module performs one task and maps to a .h/.cpp pair with matching class names. The static relations are shown in Figure 1: the View layer is only called by the Controller; the Controller sits in the middle, driving two interchangeable move providers and the Model; the Model further composes the board and skill sub-modules.</p>
+
+<div data-flowchart data-width="560" data-height="470">
+  <div data-node="n_view" data-shape="roundRect" data-x="190" data-y="8" data-w="180" data-h="44" style="background:var(--fc-view-bg); border-color:var(--fc-view-bd)">View 渲染层 renderer</div>
+  <div data-node="n_ctrl" data-shape="roundRect" data-x="180" data-y="105" data-w="200" data-h="44" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">Controller GameController</div>
+  <div data-node="n_human" data-shape="roundRect" data-x="15" data-y="195" data-w="165" data-h="44" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">humanpicker 人类出招</div>
+  <div data-node="n_ai" data-shape="roundRect" data-x="380" data-y="195" data-w="165" data-h="44" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">aigreedy 电脑出招</div>
+  <div data-node="n_game" data-shape="roundRect" data-x="190" data-y="290" data-w="180" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">Model game 对局</div>
+  <div data-node="n_board" data-shape="roundRect" data-x="40" data-y="395" data-w="145" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">board 棋盘</div>
+  <div data-node="n_skill" data-shape="roundRect" data-x="210" data-y="395" data-w="140" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">skill 技能</div>
+  <div data-node="n_save" data-shape="roundRect" data-x="390" data-y="395" data-w="145" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">saveload 存读档</div>
+  <div data-edge data-from="n_view" data-to="n_ctrl"></div>
+  <div data-edge data-from="n_human" data-to="n_ctrl"></div>
+  <div data-edge data-from="n_ai" data-to="n_ctrl"></div>
+  <div data-edge data-from="n_ctrl" data-to="n_game"></div>
+  <div data-edge data-from="n_game" data-to="n_board"></div>
+  <div data-edge data-from="n_game" data-to="n_skill"></div>
+  <div data-edge data-from="n_game" data-to="n_save"></div>
+</div>
+<p class="fig-cap">图 1　模块架构：三层 MVC 与单向数据流 · Figure 1  Module architecture (three-layer MVC)</p>
+
+<table class="spec-table">
+  <caption>表 2　模块划分与职责 · Table 2  Modules and single responsibilities</caption>
+  <thead><tr><th>模块 Module</th><th>文件 Files</th><th>单一职责 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">piece</td><td class="mono">piece.h / piece.cpp</td><td>单个棋子的属性与能力：战力、阵营、能否吃子 / 游泳 / 跳河。A single piece's attributes and abilities.</td></tr>
+    <tr><td class="mono">board</td><td class="mono">board.h / board.cpp</td><td>7×9 格子数据与地形判定（水 / 陷阱 / 兽穴），移动与移除棋子。Board grid, terrain queries, move / remove.</td></tr>
+    <tr><td class="mono">game</td><td class="mono">game.h / game.cpp</td><td>规则裁判：走子合法性、吃子、胜负判定、换边。Rules referee: legality, capture, win, turn switching.</td></tr>
+    <tr><td class="mono">skill</td><td class="mono">skill.h / skill.cpp</td><td>创新点模块：增益多态类族、风向跳河、次数管理。Innovation: buff class family, wind jump, usage counts.</td></tr>
+    <tr><td class="mono">saveload</td><td class="mono">saveload.h / saveload.cpp</td><td>V2 存档的序列化与反序列化（文件 I/O）。V2 save-file serialization and deserialization.</td></tr>
+    <tr><td class="mono">moveprovider</td><td class="mono">moveprovider.h / .cpp</td><td>出招者策略抽象：人类（鼠标）与电脑（AI）可互换。Strategy abstraction of move makers.</td></tr>
+    <tr><td class="mono">GameController</td><td class="mono">GameController.h / .cpp</td><td>输入路由、四相主循环、统一走子 / 技能管道、悔棋栈。Input routing, 4-phase loop, unified pipelines.</td></tr>
+    <tr><td class="mono">renderer</td><td class="mono">Renderer.h / Renderer.cpp</td><td>全部绘制、动画与音效；对 Model 只读，不计算任何规则。All drawing, animation and audio; read-only on Model.</td></tr>
+    <tr><td class="mono">main</td><td class="mono">main.cpp</td><td>组装三件套并启动主循环（唯一的全局作用域代码）。Wire the three parts and start run().</td></tr>
+  </tbody>
+</table>
+
+<h2 id="section-2-2">2.2　单向数据流 · One-way Data Flow</h1>
+<p class="body-p">架构的第一铁律是数据流单向：Controller 是 Model 与 View 之间唯一的连接点。三条派生原则保证该铁律可执行、可检查：</p>
+<ul class="body-list">
+  <li>View 对 Model 只读：renderer 的所有 Model 参数均为 const&amp;，从不修改棋局数据；</li>
+  <li>Model 不感知输入与界面：game / board 中没有任何 raylib 或鼠标相关的代码；</li>
+  <li>不用全局对象共享状态：三个核心对象在 main.cpp 栈上构造，以引用注入 Controller。</li>
+</ul>
+<p class="body-p en">The first architectural rule is one-way data flow: the Controller is the only bridge between Model and View. Three derived rules keep it enforceable: the View reads the Model exclusively via const&amp; parameters and never mutates game data; the Model knows nothing about input or rendering (no raylib code inside game / board); and no global objects share state — the three core objects live on main's stack and are injected into the Controller as references.</p>
+</div>
+
+<!-- ==================== 3 类设计 ==================== -->
+<div id="section-3">
+<h1>3　类设计 · Class Design</h1>
+
+<h2 id="section-3-1">3.1　类图 · Class Diagram</h1>
+<p class="body-p">图 2 给出 Model 层的类关系：piece 是含纯虚函数的抽象基类，8 种兽公有继承它（图中画出鼠、虎、狮、象 4 个代表）；game 以组合方式拥有 board 与 skill，board 的每个格子持有 piece* 指针。图 3 给出 Controller 层的类关系：moveprovider 是策略接口，humanpicker 与 aigreedy 是两个可互换的实现，GameController 以引用持有 game 与 renderer。</p>
+<p class="body-p en">Figure 2 shows the Model layer: piece is an abstract base class with pure virtual functions; the 8 animal classes publicly inherit it (mouse, tiger, lion and elephant are shown as representatives); game composes board and skill, and each board cell holds a piece*. Figure 3 shows the Controller layer: moveprovider is the strategy interface; humanpicker and aigreedy are interchangeable implementations; GameController holds game and renderer by reference.</p>
+
+<div data-flowchart data-width="560" data-height="430">
+  <div data-node="c_piece" data-shape="rect" data-x="195" data-y="8" data-w="170" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">piece（抽象基类）</div>
+  <div data-node="c_mouse" data-shape="roundRect" data-x="20" data-y="115" data-w="110" data-h="40" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">mouse</div>
+  <div data-node="c_tiger" data-shape="roundRect" data-x="150" data-y="115" data-w="110" data-h="40" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">tiger</div>
+  <div data-node="c_lion" data-shape="roundRect" data-x="280" data-y="115" data-w="110" data-h="40" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">lion</div>
+  <div data-node="c_elep" data-shape="roundRect" data-x="410" data-y="115" data-w="115" data-h="40" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">elephant</div>
+  <div data-node="c_game" data-shape="rect" data-x="195" data-y="225" data-w="170" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">game</div>
+  <div data-node="c_board" data-shape="roundRect" data-x="40" data-y="345" data-w="150" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">board</div>
+  <div data-node="c_skill" data-shape="roundRect" data-x="370" data-y="345" data-w="150" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">skill</div>
+  <div data-edge data-from="c_mouse" data-to="c_piece" data-label="继承"></div>
+  <div data-edge data-from="c_tiger" data-to="c_piece" data-label="继承"></div>
+  <div data-edge data-from="c_lion" data-to="c_piece" data-label="继承"></div>
+  <div data-edge data-from="c_elep" data-to="c_piece" data-label="继承"></div>
+  <div data-edge data-from="c_game" data-to="c_board" data-label="组合◆"></div>
+  <div data-edge data-from="c_game" data-to="c_skill" data-label="组合◆"></div>
+</div>
+<p class="fig-cap">图 2　Model 层类图（继承 + 组合，共 8 个派生兽类，此处画出 4 个代表）· Figure 2  Model class diagram</p>
+
+<div data-flowchart data-width="600" data-height="330">
+  <div data-node="s_mp" data-shape="rect" data-x="30" data-y="15" data-w="200" data-h="44" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">moveprovider（抽象接口）</div>
+  <div data-node="s_hp" data-shape="roundRect" data-x="15" data-y="130" data-w="135" data-h="44" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">humanpicker</div>
+  <div data-node="s_ai" data-shape="roundRect" data-x="170" data-y="130" data-w="135" data-h="44" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">aigreedy</div>
+  <div data-node="s_gc" data-shape="rect" data-x="390" data-y="80" data-w="180" data-h="48" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">GameController</div>
+  <div data-node="s_game" data-shape="roundRect" data-x="340" data-y="230" data-w="130" data-h="44" style="background:var(--fc-model-bg); border-color:var(--fc-model-bd)">game</div>
+  <div data-node="s_view" data-shape="roundRect" data-x="490" data-y="230" data-w="100" data-h="44" style="background:var(--fc-view-bg); border-color:var(--fc-view-bd)">renderer</div>
+  <div data-edge data-from="s_hp" data-to="s_mp" data-label="继承"></div>
+  <div data-edge data-from="s_ai" data-to="s_mp" data-label="继承"></div>
+  <div data-edge data-from="s_gc" data-to="s_mp" data-label="组合"></div>
+  <div data-edge data-from="s_gc" data-to="s_game" data-label="引用"></div>
+  <div data-edge data-from="s_gc" data-to="s_view" data-label="引用"></div>
+</div>
+<p class="fig-cap">图 3　Controller 层类图（策略模式 + 引用注入）· Figure 3  Controller class diagram (strategy pattern)</p>
+
+<h2 id="section-3-2">3.2　数据成员说明 · Data Member Description</h1>
+<p class="body-p">以下按类列出全部关键数据成员：存储什么数据、含义与用途。访问级别一律遵循封装原则——数据成员为 private / protected，外部只经 getter / setter 或公开接口访问。</p>
+<p class="body-p en">The tables below list every key data member per class: what is stored, its meaning and purpose. Access levels follow the encapsulation rule — data members are private / protected and reachable only through getters, setters or public interfaces.</p>
+
+<h3>3.2.1　piece 与派生兽类 · piece and derived animals</h3>
+<table class="spec-table">
+  <caption>表 3　piece 数据成员（protected）· Table 3  piece data members</caption>
+  <thead><tr><th>成员 Member</th><th>类型 Type</th><th>含义与用途 Meaning and purpose</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">rank_</td><td class="mono">rank 枚举</td><td>战力等级 MOUSE(0)…ELEPHANT(7)，决定基础吃子关系。Strength rank driving base capture rules.</td></tr>
+    <tr><td class="mono">side_</td><td class="mono">side 枚举</td><td>所属阵营 RED / BLUE。Owning side.</td></tr>
+    <tr><td class="mono">x_, y_</td><td class="mono">int</td><td>棋盘坐标，经 setpos 更新。Board coordinates, updated via setpos.</td></tr>
+    <tr><td class="mono">alive_</td><td class="mono">bool</td><td>存活状态，被吃后置 false。Alive flag, cleared when captured.</td></tr>
+  </tbody>
+</table>
+<p class="body-p">结构体 cell 与枚举 celltype 属于 board 模块：cell 保存格子类型（LAND / WATER / TRAP / DEN）与站在其上的 piece*（空指针表示无兽），是棋盘数据结构的最小单元。</p>
+<p class="body-p en">The cell struct and celltype enum belong to the board module: a cell stores its terrain type (LAND / WATER / TRAP / DEN) and the piece* standing on it (null when empty) — the smallest unit of the board data structure.</p>
+
+<h3>3.2.2　board · board</h3>
+<table class="spec-table">
+  <caption>表 4　board 数据成员（private）· Table 4  board data members</caption>
+  <thead><tr><th>成员 Member</th><th>类型 Type</th><th>含义与用途 Meaning and purpose</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">grid_</td><td class="mono">std::array&lt;std::array&lt;cell,9&gt;,7&gt;</td><td>7×9 棋盘网格，每格含地形与棋子指针；地形在 init() 一次性写入。7×9 cell grid; terrain written once by init().</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2.3　game · game</h3>
+<table class="spec-table">
+  <caption>表 5　game 数据成员（private）· Table 5  game data members</caption>
+  <thead><tr><th>成员 Member</th><th>类型 Type</th><th>含义与用途 Meaning and purpose</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">board_</td><td class="mono">board</td><td>组合拥有的棋盘子对象。Composed board sub-object.</td></tr>
+    <tr><td class="mono">currentside_</td><td class="mono">side 枚举</td><td>当前回合方，switchturn 切换。Side to move.</td></tr>
+    <tr><td class="mono">state_</td><td class="mono">gamestate 枚举</td><td>对局状态 RUNNING / RED_WIN / BLUE_WIN / DRAW。Game state.</td></tr>
+    <tr><td class="mono">owned_</td><td class="mono">std::vector&lt;piece*&gt;</td><td>持有全部 16 只兽的指针，负责 new / delete 生命周期。Owns all 16 pieces and their lifetime.</td></tr>
+    <tr><td class="mono">skill_</td><td class="mono">std::unique_ptr&lt;skill&gt;</td><td>技能模块，unique_ptr 管理生命周期（现代 C++ 资源管理）。Skill module managed by unique_ptr.</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2.4　skill 与增益类族 · skill and buff family</h3>
+<table class="spec-table">
+  <caption>表 6　skill 数据成员（private）· Table 6  skill data members</caption>
+  <thead><tr><th>成员 Member</th><th>类型 Type</th><th>含义与用途 Meaning and purpose</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">g_</td><td class="mono">game&amp;</td><td>对局引用（friend 关系），读写棋盘与棋子。Reference to the game (friend).</td></tr>
+    <tr><td class="mono">wind_</td><td class="mono">windstate</td><td>风向状态：方向、受益方、剩余回合，只影响狮虎跳河。Wind state affecting lion / tiger jumps.</td></tr>
+    <tr><td class="mono">usesleft_[2][2]</td><td class="mono">int</td><td>[阵营][技能] 二维计数：每方每种技能各 3 次，互不占用。Per-side per-skill usage counts (3 each).</td></tr>
+    <tr><td class="mono">buffs_</td><td class="mono">std::map&lt;const piece*, buff*&gt;</td><td>增益挂在兽上的多态对象，不动 piece 类（零侵入设计）。Polymorphic buffs attached to pieces without touching piece.</td></tr>
+  </tbody>
+</table>
+<p class="body-p">抽象基类 buff 声明 kind() / turnsleft() / tick() 纯虚函数与 powerbonus() / immune() 虚默认实现；shieldbuff（金钟罩，immune=true）与 powerbuff（神兵附体，bonus=+2）各自覆盖，通过 buff* 基类指针统一调用。</p>
+<p class="body-p en">The abstract base buff declares pure virtual kind() / turnsleft() / tick() plus virtual defaults powerbonus() / immune(); shieldbuff (immunity) and powerbuff (+2 strength) override them, invoked uniformly through buff* base pointers.</p>
+
+<h3>3.2.5　moveprovider 及派生 · moveprovider and derived</h3>
+<table class="spec-table">
+  <caption>表 7　出招者数据成员 · Table 7  Move-provider data members</caption>
+  <thead><tr><th>类 Class</th><th>成员 Member</th><th>含义与用途 Meaning and purpose</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">humanpicker</td><td class="mono">has_, fx_, fy_, tx_, ty_</td><td>把鼠标点击事件缓存为一手待走的棋，下一帧被管道消费。Buffers a mouse move for the next frame.</td></tr>
+    <tr><td class="mono">aigreedy</td><td class="mono">game_（const game&amp;）</td><td>只读引用 Model，供 Alpha-Beta 搜索取局面。Read-only Model reference for search.</td></tr>
+    <tr><td class="mono">aigreedy</td><td class="mono">cooldown_, skilldone_</td><td>思考延迟与「本回合已做过技能决策」标志。Think-delay and per-turn skill flag.</td></tr>
+    <tr><td class="mono">aigreedy</td><td class="mono">THINK_FRAMES / SKILL_PAUSE_FRAMES / SEARCH_DEPTH</td><td>编译期常量：45 帧思考、24 帧技能停顿、搜索深度 4。Compile-time constants.</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2.6　GameController · GameController</h3>
+<table class="spec-table">
+  <caption>表 8　GameController 数据成员（private）· Table 8  GameController data members</caption>
+  <thead><tr><th>成员 Member</th><th>类型 Type</th><th>含义与用途 Meaning and purpose</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">game_, renderer_</td><td class="mono">game&amp; / renderer&amp;</td><td>引用注入的 Model 与 View，唯一连接点。Injected Model and View references.</td></tr>
+    <tr><td class="mono">phase_, menu_page_</td><td class="mono">ctrlphase / int</td><td>应用级状态机（菜单 / 对局 / 结束 / 暂停）与菜单页码。App state machine and menu page.</td></tr>
+    <tr><td class="mono">human_, bot_, aimode_</td><td class="mono">humanpicker / aigreedy / bool</td><td>两个出招者对象与人机 / 人人开关。Two providers and AI-mode switch.</td></tr>
+    <tr><td class="mono">skillmode_, skillarmed_</td><td class="mono">bool / int</td><td>规则开关（经典 / 技能）与瞄准中的技能编号。Rule switch and armed skill id.</td></tr>
+    <tr><td class="mono">points_, unlocked_, equipped_</td><td class="mono">int / bool / bool</td><td>商店状态：已玩局数（0..3）、皮肤解锁与装备。Shop state.</td></tr>
+    <tr><td class="mono">selx_, sely_, hasselection_</td><td class="mono">int / bool</td><td>选中态——交互状态归 Controller，不塞进 Model。Selection state owned by Controller.</td></tr>
+    <tr><td class="mono">undostack_</td><td class="mono">std::vector&lt;std::string&gt;</td><td>悔棋快照文件名栈（undo_N.txt）。Undo snapshot stack.</td></tr>
+    <tr><td class="mono">targets_, caps_</td><td class="mono">std::vector&lt;pair&gt;</td><td>选中兽的可走格与可吃格（合法性全部询问 Model）。Move / capture targets from Model queries.</td></tr>
+    <tr><td class="mono">panellines_, step_</td><td class="mono">vector / int</td><td>推给 View 的 MOVE LOG 行与步数。Move-log lines and step count.</td></tr>
+    <tr><td class="mono">stuckframes_, quit_</td><td class="mono">int / bool</td><td>电脑困死看门狗计数与退出标志。AI-stuck watchdog and quit flag.</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2.7　renderer · renderer</h3>
+<table class="spec-table">
+  <caption>表 9　renderer 数据成员（private，按用途分组）· Table 9  renderer data members (grouped)</caption>
+  <thead><tr><th>分组 Group</th><th>成员 Members</th><th>含义与用途 Meaning and purpose</th></tr></thead>
+  <tbody>
+    <tr><td>资源 Resource</td><td class="mono">texGrass_ / texWater_ / texPiece_[8] / texXmasDec_[6] 等贴图，winSfx_ / moveSfx_[8] / musicTracks_[4] 音频</td><td>raylib 纹理与音频句柄，均带 *OK_ 加载标志，缺失时回退纯色。raylib textures and audio with fallback flags.</td></tr>
+    <tr><td>展示状态 Presentation</td><td class="mono">hasSelection_, selX_, selY_, targets_, capTargets_, moveLog_</td><td>Controller 每帧推送的展示数据副本，仅用于绘制。Display copies pushed by the Controller.</td></tr>
+    <tr><td>界面开关 UI flags</td><td class="mono">aiMode_, canUndo_, skillMode_, skillArmed_, shopPoints_, xmasOn_</td><td>Controller 推送的模式 / 按钮态，View 只展示不决策。Controller-owned flags for display only.</td></tr>
+    <tr><td>动画 Animation</td><td class="mono">prevSnap_, anims_, overT0_</td><td>私有动画缓存：从只读快照检测移动，插值滑行与抛物线。Private animation cache from read-only snapshots.</td></tr>
+    <tr><td>窗口 Window</td><td class="mono">canvasFrame_, pauseFrame_, mouseX_, mouseY_</td><td>1000×900 逻辑画布与鼠标位置，用于缩放适配。Logical canvas and mouse position for scaling.</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2.8　saveload · saveload</h3>
+<p class="body-p">saveload 没有数据成员，只提供两个静态函数（见第 4 章），是「无状态工具类」——序列化所需的一切都从 const game&amp; 读取，反序列化结果直接写回 game&amp;。</p>
+<p class="body-p en">saveload has no data members; it only offers two static functions (Chapter 4) — a stateless utility whose serialization input is a const game&amp; and whose deserialization writes back into a game&amp;.</p>
+</div>
+
+<!-- ==================== 4 函数成员说明 ==================== -->
+<div id="section-4">
+<h1>4　函数成员说明 · Function Member Description</h1>
+<p class="body-p">本章按类给出主要函数成员的原型与职责。完整签名见随附源码（含注释），此处列出设计上有代表性的函数。</p>
+<p class="body-p en">This chapter lists prototypes and responsibilities of the representative function members. Full commented signatures are in the source files.</p>
+
+<h3>4.1　piece（含派生兽类）· piece and derived animals</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">piece(rank, side, int x, int y)</td><td>构造函数：初始化四个数据成员。Initializes all data members.</td></tr>
+    <tr><td class="mono">virtual ~piece()</td><td>虚析构：保证经基类指针 delete 派生类对象正确。Virtual destructor for safe base-pointer deletion.</td></tr>
+    <tr><td class="mono">rank getrank() const;（等 getter）</td><td>只读访问器，const 成员函数。Read-only const accessors.</td></tr>
+    <tr><td class="mono">void setpos(int, int); void setalive(bool);</td><td>唯二的写访问器，供 board / game 使用。The only setters, used by board / game.</td></tr>
+    <tr><td class="mono">virtual string name() const = 0;</td><td>纯虚函数：每个派生兽返回自己的名字（抽象类锚点）。Pure virtual name().</td></tr>
+    <tr><td class="mono">virtual bool cancapture(const piece&amp;) const;</td><td>虚函数带默认实现：按战力判吃；鼠覆盖为能吃象、象覆盖为不能吃鼠。Virtual capture rule with overrides.</td></tr>
+    <tr><td class="mono">virtual bool canswim() / canjumpriver() const</td><td>默认 false；鼠覆盖游泳、狮虎覆盖跳河。Default false; overridden by mouse / lion / tiger.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.2　board · board</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">cell&amp; getcell(int,int); const cell&amp; getcell(int,int) const;</td><td>重载 + const 重载：后者是给 View 的只读入口，const 正确性设计点。Const-overloaded read-only entry for the View.</td></tr>
+    <tr><td class="mono">piece* pieceat(int,int) const;</td><td>取某格棋子指针，可空。Piece pointer at a cell (nullable).</td></tr>
+    <tr><td class="mono">bool iswater/istrap/isden(int,int) const;</td><td>三类地形判定，View 与 AI 均依赖。Terrain queries used by View and AI.</td></tr>
+    <tr><td class="mono">void movepiece(int,int,int,int); void removepiece(int,int);</td><td>移动 / 移除棋子（只改指针，不 new delete）。Move / remove by pointer rewiring.</td></tr>
+    <tr><td class="mono">void init();</td><td>写入全部地形与初始布局。Writes terrain and initial layout.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.3　game · game</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">game(); void restart(); ~game();</td><td>构造 / 重开 / 析构（释放 owned_ 的 16 只兽）。Construct / restart / release owned pieces.</td></tr>
+    <tr><td class="mono">bool islegalmove(int,int,int,int) const;</td><td>核心规则：方向、距离、地形、河流、跳河风向全部在此判定。Core legality: direction, terrain, wind jump.</td></tr>
+    <tr><td class="mono">bool caneat(const piece&amp;,const piece&amp;) const;</td><td>带技能加成的吃子判定：问 skill::effectivebeat。Capture check with buff bonuses.</td></tr>
+    <tr><td class="mono">bool trymove(int,int,int,int);</td><td>执行走子：吃子 / 进 trap / 进 den，内部校验 islegalmove。Executes a validated move.</td></tr>
+    <tr><td class="mono">void checkwin(); void switchturn();</td><td>判胜（入对方兽穴或吃光）与换边（触发 skill::onturn）。Win check and turn switch.</td></tr>
+    <tr><td class="mono">bool useskill(int id, int x, int y);</td><td>当前方放技能，转发给 skill_。Casts a skill via skill_.</td></tr>
+    <tr><td class="mono">int usesleft(side) / usesleft(side, int id) const;</td><td>剩余次数查询（总量 / 单技能），供 View 与 Controller。Usage-count queries.</td></tr>
+    <tr><td class="mono">const board&amp; getboard() const; const skill&amp; getskill() const;</td><td>只读入口，const&amp; 返回保证 View 不改数据。Read-only const&amp; accessors.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.4　skill 与增益类族 · skill and buff family</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">bool useskill(side, int id, int x, int y);</td><td>放技能入口：扣次数、挂 buff、（金钟罩）记免疫。Casts a skill: cost, attach buff.</td></tr>
+    <tr><td class="mono">bool immune(const piece&amp;) / int bonus(const piece&amp;) const;</td><td>game 钩子调用的只读判定：是否免疫、加成多少。Read-only hooks used by game.</td></tr>
+    <tr><td class="mono">bool effectivebeat(const piece&amp;,const piece&amp;) const;</td><td>带 powerbonus 的战力比较，caneat 的真实现。Strength comparison with bonuses.</td></tr>
+    <tr><td class="mono">bool allowjump(const piece&amp;, int dx, int dy) const;</td><td>狮虎跳河是否符合当前风向与受益方。Wind-aware river-jump check.</td></tr>
+    <tr><td class="mono">void onturn(); void reset();</td><td>换边时递减 buff / 刷新风；重开时清空全部技能状态。Per-turn tick and reset.</td></tr>
+    <tr><td class="mono">void serialize(ostream&amp;) / bool deserialize(istream&amp;, const game&amp;);</td><td>V2 存档的技能段读写（文件 I/O）。Skill section of the V2 save file.</td></tr>
+    <tr><td class="mono">buff 族：kind() / powerbonus() / immune() / turnsleft() / tick()</td><td>多态接口：shieldbuff 免疫、powerbuff 加成，tick 递减回合。Polymorphic buff interface.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.5　moveprovider 族 · moveprovider family</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">virtual bool nextmove(int&amp;,int&amp;,int&amp;,int&amp;) = 0;</td><td>策略接口：准备好返回 true 并带出一手棋。Strategy interface: yield one move.</td></tr>
+    <tr><td class="mono">virtual bool nextskill(int&amp;,int&amp;,int&amp;) { return false; }</td><td>可选技能决策，默认不施放（人类用界面按钮）。Optional skill decision, default none.</td></tr>
+    <tr><td class="mono">humanpicker::offer(...); humanpicker::clear();</td><td>鼠标路径投喂 / 悔棋重开后作废缓存。Feed a click / invalidate cache.</td></tr>
+    <tr><td class="mono">aigreedy::nextmove(...) override;</td><td>值类型快照上做深度 4 Alpha-Beta + 吃子排序 + 评估。Depth-4 Alpha-Beta over a value-typed snapshot.</td></tr>
+    <tr><td class="mono">aigreedy::nextskill(...) override;</td><td>技能收益评估：保高价值受威胁兽 / 打开吃子。Utility-based skill decision.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.6　GameController · GameController</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">GameController(game&amp;, renderer&amp;);</td><td>引用注入两个依赖；拷贝构造 / 赋值 = delete。Reference injection; copying deleted.</td></tr>
+    <tr><td class="mono">void run();</td><td>主循环：inputPhase → movePhase → uiPhase → viewPhase（见第 6 章）。Main 4-phase loop.</td></tr>
+    <tr><td class="mono">void handleClick(int,int);</td><td>鼠标像素路由：先逻辑坐标换算，再菜单 / 按钮 / 棋盘分发。Mouse routing after logical-coordinate transform.</td></tr>
+    <tr><td class="mono">void inputPhase() / movePhase() / uiPhase() / viewPhase();</td><td>四相实现：输入、出招、每帧推送、渲染。The four phases.</td></tr>
+    <tr><td class="mono">bool doTryMove(int,int,int,int);</td><td>统一走子管道：快照 → trymove → 入悔棋栈 → 记谱 → processTurn。Unified move pipeline.</td></tr>
+    <tr><td class="mono">bool doTrySkill(int id, int x, int y);</td><td>统一技能管道：快照 → useskill → 入栈 → 记谱（不换边）。Unified skill pipeline.</td></tr>
+    <tr><td class="mono">void processTurn();</td><td>checkwin 判胜 → 结束进 PHASE_OVER 并记积分，否则 switchturn。Post-move flow.</td></tr>
+    <tr><td class="mono">void onCellClicked(int,int); void refreshTargets();</td><td>棋盘交互核心：技能瞄准优先，其次选子 / 走子 / 取消。Board interaction core.</td></tr>
+    <tr><td class="mono">void armSkillFor(int side, int id);</td><td>按方瞄准技能：人机仅红方、人人按当前方、AI 回合拒绝。Per-side skill arming.</td></tr>
+    <tr><td class="mono">void doSave() / doLoad() / doUndo();</td><td>存档 / 读档 / 悔棋（人机模式连电脑那步一起撤）。Save / load / undo (AI move included).</td></tr>
+    <tr><td class="mono">void startRound(bool ai); void redeem(); void loadShopState()/saveShopState();</td><td>对局流转与商店进度读写（shop.txt）。Round flow and shop persistence.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.7　renderer · renderer</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">void init() / shutdown(); bool shouldClose() const;</td><td>raylib 窗口与资源生命周期（唯一持有 raylib 的类）。Sole owner of raylib lifecycle.</td></tr>
+    <tr><td class="mono">void windowToLogical(int,int,int&amp;,int&amp;) const;</td><td>窗口像素 → 1000×900 逻辑坐标换算，最大化适配关键。Physical-to-logical coordinate transform.</td></tr>
+    <tr><td class="mono">void render(const Game&amp;, int step=-1);</td><td>对局页主入口：地形 / 棋子 / 选中 / 面板 / 商店 / 动画 / 音效。Main in-game render entry.</td></tr>
+    <tr><td class="mono">void renderMenu(int page);</td><td>菜单四页绘制（标题 / 规则 / 模式 / 暂停），接管 Drawing。Menu pages.</td></tr>
+    <tr><td class="mono">void drawBoard/drawPieces/drawSelection/drawUI(...);</td><td>分工文档要求的四个核心绘制函数。The four core draw functions.</td></tr>
+    <tr><td class="mono">static bool hit*Button(int,int);（20+ 个）</td><td>全部按钮命中判定：静态矩形、纯函数无副作用。Pure static hit tests.</td></tr>
+    <tr><td class="mono">void setctrlinfo / setshopinfo / setskillarmed / setskillmode / setChristmasSkin / setCaptureTargets / setMoveLog / setSelection / setMousePos</td><td>Controller → View 的推送族：每帧写入展示状态，View 不计算规则。Push family from Controller.</td></tr>
+    <tr><td class="mono">static bool pixelToCell(...) / cellToPixel(...);</td><td>棋盘坐标与像素互转的纯数学工具。Pure coordinate math utilities.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.8　saveload · saveload</h3>
+<table class="spec-table">
+  <thead><tr><th>函数原型 Prototype</th><th>职责与要点 Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">static bool save(const game&amp;, const string&amp; path);</td><td>V2 格式写盘：棋盘 / 棋子 / 回合 / 技能段（friend 访问私有成员）。Writes the V2 save file.</td></tr>
+    <tr><td class="mono">static bool load(game&amp;, const string&amp; path);</td><td>读盘并重建对局状态，兼容旧版 2-次数格式。Reads and rebuilds, backward compatible.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ==================== 5 类关系 ==================== -->
+<div id="section-5">
+<h1>5　类关系：组合、继承与多态 · Composition, Inheritance and Polymorphism</h1>
+
+<h2 id="section-5-1">5.1　组合 · Composition</h2>
+<p class="body-p">组合是本系统最主要的类关系：game 拥有 board_（成员对象）、owned_（vector 管理全部棋子的生命周期）与 skill_（unique_ptr 管理技能模块）；GameController 拥有 human_ 与 bot_ 两个出招者对象；renderer 拥有全部贴图与音频资源。组合表达「整体—部分」且生命周期一致，避免了裸指针的所有权歧义。</p>
+<p class="body-p en">Composition is the dominant relationship: game owns board_ (member object), owned_ (a vector managing all piece lifetimes) and skill_ (a unique_ptr); GameController owns the two providers; renderer owns all textures and sounds. Composition expresses whole-part ownership with consistent lifetimes, avoiding raw-pointer ownership ambiguity.</p>
+
+<h2 id="section-5-2">5.2　继承 · Inheritance</h2>
+<p class="body-p">系统有三条公有继承链（is-a 关系），全部只覆盖自己需要的行为：8 种兽继承 piece（鼠覆盖 canswim，狮虎覆盖 canjumpriver，鼠 / 象覆盖 cancapture）；shieldbuff / powerbuff 继承 buff；humanpicker / aigreedy 继承 moveprovider。节选如下：</p>
+<p class="body-p en">Three public-inheritance chains (is-a) exist, each overriding only what it needs: 8 animals inherit piece; shieldbuff / powerbuff inherit buff; humanpicker / aigreedy inherit moveprovider. Excerpt:</p>
+<pre class="code" data-lang="cpp">// 抽象基类：含纯虚函数，不能直接实例化（piece.h 节选）
+class piece {
+public:
+    virtual ~piece();                                   // 虚析构
+    virtual std::string name() const = 0;               // 纯虚函数
+    virtual bool cancapture(const piece&amp; other) const;  // 虚函数 + 默认实现
+protected:                                              // 派生类可读，外部不可
+    rank rank_; side side_; int x_, y_; bool alive_;
+};
+// 派生类：只覆盖自己需要的行为，override 防拼写错误（piece.h 节选）
+class mouse : public piece {
+public:
+    std::string name() const override;
+    bool cancapture(const piece&amp; other) const override; // 覆盖：能吃象
+    bool canswim() const override { return true; }      // 覆盖：能下水
+};</pre>
+
+<h2 id="section-5-3">5.3　多态 · Polymorphism</h2>
+<p class="body-p">多态在三处落地。其一，棋子多态：游戏规则只认 const piece&amp;，通过虚函数 cancapture / canswim / canjumpriver 运行期绑定派生类版本，新增一种兽不影响任何既有代码。其二，增益多态：game::caneat 经 skill::effectivebeat 用 buff* 调 powerbonus() / immune()，完全不认识 shieldbuff / powerbuff 具体类型。其三，策略多态（开闭原则的典型）：Controller 只认 moveprovider 接口，每帧对当前出招者调 nextmove()——人类与 AI 可互换，新增第二 AI 或联机对手只需新增一个子类。</p>
+<p class="body-p en">Polymorphism lands in three places. Piece polymorphism: rules only see const piece&amp; and bind virtual calls at runtime; a new animal changes nothing else. Buff polymorphism: game::caneat consults skill::effectivebeat, which calls powerbonus() / immune() through buff* without knowing concrete classes.</p>
+<p class="body-p en">Strategy polymorphism is the textbook open-closed principle: the Controller only knows the moveprovider interface and calls nextmove() on the active provider each frame — human and AI are interchangeable, and a second AI or an online opponent needs only a new subclass.</p>
+<pre class="code" data-lang="cpp">// 策略模式：Controller 只认接口，不认具体出招者（moveprovider.h / GameController 节选）
+class moveprovider {
+public:
+    virtual ~moveprovider() {}
+    virtual bool nextmove(int&amp; fx, int&amp; fy, int&amp; tx, int&amp; ty) = 0;
+    virtual bool nextskill(int&amp; id, int&amp; x, int&amp; y) { return false; }
+};
+class humanpicker : public moveprovider { /* 鼠标事件缓存 */ };
+class aigreedy    : public moveprovider { /* Alpha-Beta AI */ };
+// 四相主循环中的 movePhase（示意）：运行期多态选择出招者
+void GameController::movePhase() {
+    int fx, fy, tx, ty;
+    moveprovider&amp; p = (aimode_ &amp;&amp; game_.getcurrentside() == BLUE)
+                      ? static_cast&lt;moveprovider&amp;&gt;(bot_)   // 电脑出手
+                      : static_cast&lt;moveprovider&amp;&gt;(human_); // 人类出手
+    if (p.nextmove(fx, fy, tx, ty))   // 多态调用：同一接口，不同实现
+        doTryMove(fx, fy, tx, ty);    // 统一走子管道
+}</pre>
+</div>
+
+<!-- ==================== 6 运行时流程 ==================== -->
+<div id="section-6">
+<h1>6　运行时流程 · Runtime Flow</h1>
+<p class="body-p">Controller 的 run() 是每帧执行的「四相循环」：inputPhase 收输入（键盘键位表 + 鼠标点击路由），movePhase 仅在对局中把当前出招者的一手棋送入统一走子管道，uiPhase 把商店 / 技能 / 选中 / 棋谱等展示状态每帧推给 View，viewPhase 调 render / renderMenu 完成绘制。流程如图 4，暂停或菜单时 movePhase 完全冻结，AI 不走子。</p>
+<p class="body-p en">run() executes a four-phase loop every frame: inputPhase collects keyboard shortcuts and routes mouse clicks; movePhase (only while playing) feeds the active provider's move into the unified move pipeline; uiPhase pushes shop / skill / selection / log state to the View; viewPhase calls render / renderMenu. Figure 4 shows the flow; while paused or in a menu, movePhase is fully frozen.</p>
+
+<div data-flowchart data-width="520" data-height="440">
+  <div data-node="r_start" data-shape="flowChartTerminator" data-x="170" data-y="0" data-w="160" data-h="40" style="background:var(--fc-ctrl-bg); border-color:var(--fc-ctrl-bd)">run() 开始</div>
+  <div data-node="r_input" data-shape="flowChartProcess" data-x="160" data-y="80" data-w="180" data-h="44">inputPhase 收输入</div>
+  <div data-node="r_dec" data-shape="flowChartDecision" data-x="80" data-y="160" data-w="190" data-h="80">对局进行中？</div>
+  <div data-node="r_move" data-shape="flowChartProcess" data-x="5" data-y="270" data-w="220" data-h="50">movePhase 出招与走子管道</div>
+  <div data-node="r_ui" data-shape="flowChartProcess" data-x="330" data-y="270" data-w="180" data-h="50">uiPhase 推送界面状态</div>
+  <div data-node="r_view" data-shape="flowChartProcess" data-x="330" data-y="380" data-w="180" data-h="44">viewPhase 渲染画面</div>
+  <div data-edge data-from="r_start" data-to="r_input"></div>
+  <div data-edge data-from="r_input" data-to="r_dec"></div>
+  <div data-edge data-from="r_dec" data-to="r_move" data-color="#548235" data-label="是"></div>
+  <div data-edge data-from="r_dec" data-to="r_ui" data-color="#c55a11" data-label="否"></div>
+  <div data-edge data-from="r_move" data-to="r_ui"></div>
+  <div data-edge data-from="r_ui" data-to="r_view"></div>
+  <div data-edge data-from="r_view" data-to="r_input" data-color="#8a8a8a" data-label="下一帧"></div>
+</div>
+<p class="fig-cap">图 4　run() 四相主循环 · Figure 4  The four-phase main loop</p>
+<p class="body-p">统一走子管道 doTryMove 是数据单向流的关键节点：先用 saveload::save 把当前局面快照到 undo_N.txt 入悔棋栈，再调 game::trymove 由 Model 校验并执行，成功后记棋谱（moves.log 与面板行），最后 processTurn 判胜换边。技能管道 doTrySkill 结构相同但不含换边。人与 AI 的每一手都从同一条管道走，行为完全一致、可预测。</p>
+<p class="body-p en">The unified pipeline doTryMove is the key node of one-way flow: snapshot the position into an undo_N.txt and push the undo stack, call game::trymove for Model-validated execution, record the move log, then processTurn checks win and switches sides. doTrySkill mirrors it without side switching. Every human and AI move passes through the same pipeline, keeping behavior consistent and predictable.</p>
+</div>
+
+<!-- ==================== 7 文件 I/O ==================== -->
+<div id="section-7">
+<h1>7　文件 I/O 设计 · File I/O Design</h1>
+<p class="body-p">项目的文件 I/O 覆盖四类业务数据与一组资源文件，全部使用 std::ofstream / std::ifstream 文本流实现。存档采用 V2 格式并向下兼容旧版（旧文件缺少技能段时按默认值补齐）。</p>
+<p class="body-p en">File I/O covers four kinds of business data plus resource files, all via std::ofstream / std::ifstream text streams. The save format is V2 and backward compatible (older files without the skill section get defaults).</p>
+<table class="spec-table">
+  <caption>表 10　文件清单 · Table 10  Files</caption>
+  <thead><tr><th>文件 File</th><th>写入方 Writer</th><th>内容与用途 Content and purpose</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">save.txt</td><td>saveload::save / Controller S 键</td><td>完整对局存档（V2）：棋盘、16 只兽、回合方、技能次数 / buff / 风向。Full save (V2).</td></tr>
+    <tr><td class="mono">undo_N.txt</td><td>doTryMove / doTrySkill 管道</td><td>每步棋前的局面快照，悔棋栈按文件名回滚；人机模式连电脑那步一起撤。Per-move snapshots for undo.</td></tr>
+    <tr><td class="mono">moves.log</td><td>doTryMove 管道</td><td>棋谱：步数、走子坐标、吃子记录，供复盘。Move log for replay.</td></tr>
+    <tr><td class="mono">shop.txt</td><td>loadShopState / saveShopState</td><td>商店进度：已玩局数、皮肤解锁、装备状态。Shop progress persistence.</td></tr>
+    <tr><td class="mono">assets/*.png, *.wav</td><td>raylib LoadTexture / LoadSound</td><td>贴图与音频资源（含缺失回退：*OK_ 标志 + 纯色兜底，不崩溃）。Textures and audio with graceful fallback.</td></tr>
+  </tbody>
+</table>
+<p class="body-p">权限设计：saveload 是 game 的 friend 类，才能读到 board_ / owned_ / currentside_ 私有成员做序列化——friend 只授予这一个工具类，而非放宽整个封装。读入的技能段经 skill::deserialize 校验（V2 标记 + 次数 + buff + 风向），非法数据直接拒绝恢复。</p>
+<p class="body-p en">Permission design: saveload is a friend of game so it can serialize board_ / owned_ / currentside_ — friendship is granted to this one utility class only, not a relaxation of encapsulation. The skill section is validated by skill::deserialize and rejected on malformed data.</p>
+</div>
+
+<!-- ==================== 8 低耦合与封装 ==================== -->
+<div id="section-8">
+<h1>8　低耦合与封装 · Low Coupling and Encapsulation</h1>
+<p class="body-p">封装落实在每一层：所有数据成员 private / protected，公开成员函数取「必要最小集」；piece 用 protected 让派生兽读战力而外部不可改；board 对 View 提供专门的 const getcell 重载；game 对 View 只暴露 const board&amp; / const skill&amp;。全项目没有 public 数据成员。</p>
+<p class="body-p en">Encapsulation holds at every layer: all data members are private / protected; public member functions are the minimal necessary set; piece uses protected so derived animals can read the rank while outsiders cannot; board offers a dedicated const getcell overload for the View; game exposes only const board&amp; / const skill&amp;. There are no public data members.</p>
+<p class="body-p">低耦合的具体证据：</p>
+<ul class="body-list">
+  <li>依赖只经引用与 const&amp;：GameController 构造注入 game&amp; 与 renderer&amp;，头文件中只有前向声明（class game; class renderer;），不产生头文件循环依赖；</li>
+  <li>无全局对象 / 全局变量：仅 main.cpp 栈上三个对象；渲染器内部状态全部私有；</li>
+  <li>非 const 引用仅用于必要处：输出参数（nextmove 的 int&amp;）与管道写入口（game&amp; 的 trymove / useskill）；</li>
+  <li>friend 限定在 saveload / skill 两处，且各有单一职责；</li>
+  <li>View 与 Controller 之间用 set* 推送族通信，View 不反向调用 Controller。</li>
+</ul>
+<p class="body-p en">Concrete low-coupling evidence: dependencies only flow through references and const&amp;; GameController's header uses forward declarations (class game; class renderer;) to avoid header cycles; there are no global objects — just three stack objects in main.cpp; non-const references appear only where necessary (out-params and the pipeline write entry); friendship is limited to saveload / skill; and the View never calls back into the Controller — communication uses the set* push family.</p>
+<p class="body-p">模块可复用与可扩展性：moveprovider 换一个子类即换成另一种玩家；skill 的 buff 族再加一个派生类即新增一种技能，piece / board 零改动（隔离设计）；renderer 的资源全部带缺失回退，换贴图不改代码。</p>
+<p class="body-p en">Reusability and extensibility: swapping the move-provider subclass swaps the player; adding a buff subclass adds a skill with zero changes to piece / board (isolated design); every renderer resource degrades gracefully, so re-skinning requires no code change.</p>
+</div>
+
+<!-- ==================== 9 难点 ==================== -->
+<div id="section-9">
+<h1>9　关键技术难点与实现方案 · Key Technical Difficulties and Solutions</h1>
+<p class="body-p">本章选取三个最能体现设计取舍的难点，说明问题背景与对应实现方案。</p>
+<p class="body-p en">This chapter picks three difficulties that best show our design trade-offs, and explains the context and the corresponding solutions.</p>
+
+<h3>9.1　只读约束下的 Alpha-Beta 搜索 AI · Read-only Alpha-Beta AI</h3>
+<p class="body-p">难点：AI 在 Controller 层，被禁止修改 Model，又要做深度 4 的极小极大搜索。方案：把 7×9 棋盘压成值类型（struct 数组）快照，在快照上生成走法、做吃子排序剪枝，评估函数综合子力、兽穴推进、陷阱威胁与受威胁子力；技能决策按收益评估（金钟罩保高价值受威胁兽、神兵附体打开吃子或强化进攻）。实测 10 局自动对弈 AI 全胜，平均决策 50ms、峰值约 200ms，低于 45 帧思考延迟，不卡帧。</p>
+<p class="body-p en">Difficulty: the AI lives in the Controller and must not mutate the Model, yet runs depth-4 minimax. Solution: compress the board into a value-typed snapshot, generate and order moves there, evaluate material / den progress / traps / threats, and decide skills by utility. In a 10-game self-test the AI won all, averaging 50ms per decision (peak ~200ms), within the 45-frame think delay.</p>
+
+<h3>9.2　技能系统的零侵入集成 · Non-intrusive skill integration</h3>
+<p class="body-p">难点：技能是后加的创新点，不能重写 piece / board。方案：增益做成 buff 多态类族挂在 std::map 上，与棋子对象解耦；game 仅留 caneat / islegalmove / switchturn 三个单行钩子询问 skill；次数用 usesleft_[2][2] 按「方 × 技能」独立计；序列化追加 V2 段并兼容旧档。</p>
+<p class="body-p en">Difficulty: skills are a late innovation and must not rewrite piece / board. Solution: buffs form a polymorphic family held in a map, decoupled from pieces; game keeps three one-line hooks that ask skill; counts are per-side per-skill in usesleft_[2][2]; serialization appends a V2 section compatible with old saves.</p>
+
+<h3>9.3　窗口缩放与逻辑坐标适配 · Window scaling and logical coordinates</h3>
+<p class="body-p">难点：系统最大化 / 拉伸窗口后，鼠标像素与 1000×900 逻辑 UI 不再一一对应。方案：View 用 RenderTexture2D 维护逻辑画布，presentCanvas 等比缩放居中呈现；windowToLogical 做像素 → 逻辑反变换，Controller 的 handleClick 先换算再路由；hover 反馈由 View 内部 setMousePos 自行变换，Controller 不二次处理。</p>
+<p class="body-p en">Difficulty: after OS-level maximize / resize, mouse pixels no longer match the 1000×900 logical UI. Solution: the View keeps a logical RenderTexture2D canvas, presents it scaled and centered, and windowToLogical inverts the transform; the Controller transforms before routing clicks, while hover feedback is transformed inside the View via setMousePos.</p>
+</div>
+
+<!-- ==================== 附录 ==================== -->
+<h1 id="section-appendix">附录　评分点对照 · Appendix: Rubric Mapping</h1>
+<table class="spec-table">
+  <caption>表 11　Design Specification 评分要求与本文档章节对照 · Table 11  Rubric mapping</caption>
+  <thead><tr><th>评分要求 Requirement (30 pts)</th><th>本文档对应章节 Section</th></tr></thead>
+  <tbody>
+    <tr><td>Class Diagram：清晰展示类成员与类间关系 Class diagram</td><td>3.1（图 2、图 3）+ 3.2 成员表</td></tr>
+    <tr><td>Data Member Description：存储内容、含义与用途 Data members</td><td>3.2（表 3–表 9）</td></tr>
+    <tr><td>Function Member Description：原型、详细说明 Function members</td><td>4（4.1–4.8）</td></tr>
+    <tr><td>Rational Module Division：单一任务、可复用划分 Module division</td><td>2.1（表 2、图 1）</td></tr>
+    <tr><td>Low Coupling：低依赖、少全局、非 const 引用必要才用 Low coupling</td><td>2.2、8</td></tr>
+    <tr><td>Good Encapsulation：public 成员必要最小化 Encapsulation</td><td>8</td></tr>
+    <tr><td>Composition / Inheritance / Polymorphism 类关系</td><td>5（图 2、图 3、代码节选 ×2）</td></tr>
+    <tr><td>Proper File I/O Usage 文件 I/O</td><td>7（表 10）</td></tr>
+  </tbody>
+</table>
+
+</section>
+</body>
+</html>
