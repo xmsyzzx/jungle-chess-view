@@ -138,7 +138,6 @@ const int CONSOLE_CELL_W = 7;
 
 const char* ASSET_GRASS = "assets/grass.png";
 const char* ASSET_WATER = "assets/water.png";
-const char* ASSET_RIPPLE = "assets/ripple.png";
 const char* ASSET_WOOD  = "assets/wood.png";
 const char* ASSET_PIECE_DIR = "assets/pieces/";
 const char* ASSET_THRONE = "assets/throne.png";
@@ -455,7 +454,6 @@ renderer::renderer()
       mouseX_(-1), mouseY_(-1)
 #ifdef RENDERER_USE_RAYLIB
     , grassOK_(false), waterOK_(false), woodOK_(false), throneOK_(false)
-    , rippleOK_(false)
     , snowOK_(false), iceOK_(false), hatOK_(false), pauseFrameOK_(false)
     , canvasFrameOK_(false)
     , buttonHover_(-1), buttonHeld_(-1), lastMouseX_(-1), lastMouseY_(-1)
@@ -486,14 +484,11 @@ renderer::~renderer() { shutdown(); }
 #ifdef RENDERER_USE_RAYLIB
 void renderer::loadTextures() {
     texGrass_ = LoadTexture(ASSET_GRASS);
-    texWater_  = LoadTexture(ASSET_WATER);
-    texRipple_ = LoadTexture(ASSET_RIPPLE);
-    texWood_   = LoadTexture(ASSET_WOOD);
-    grassOK_   = (texGrass_.id != 0);
-    waterOK_   = (texWater_.id != 0);
-    rippleOK_  = (texRipple_.id != 0);
-    woodOK_    = (texWood_.id  != 0);
-    if (rippleOK_) SetTextureFilter(texRipple_, TEXTURE_FILTER_POINT);
+    texWater_ = LoadTexture(ASSET_WATER);
+    texWood_  = LoadTexture(ASSET_WOOD);
+    grassOK_  = (texGrass_.id != 0);
+    waterOK_  = (texWater_.id != 0);
+    woodOK_   = (texWood_.id  != 0);
     for (int i = 0; i < 8; ++i) {
         std::string path = std::string(ASSET_PIECE_DIR) + PIECE_FILES[i];
         texPiece_[i] = LoadTexture(path.c_str());
@@ -533,7 +528,6 @@ void renderer::loadTextures() {
 void renderer::unloadTextures() {
     if (grassOK_) UnloadTexture(texGrass_);
     if (waterOK_) UnloadTexture(texWater_);
-    if (rippleOK_) UnloadTexture(texRipple_);
     if (woodOK_)  UnloadTexture(texWood_);
     if (throneOK_) UnloadTexture(texThrone_);
     if (snowOK_) UnloadTexture(texSnow_);
@@ -543,7 +537,7 @@ void renderer::unloadTextures() {
         if (pieceOK_[i]) UnloadTexture(texPiece_[i]);
         pieceOK_[i] = false;
     }
-    grassOK_ = waterOK_ = woodOK_ = throneOK_ = rippleOK_ = false;
+    grassOK_ = waterOK_ = woodOK_ = throneOK_ = false;
     snowOK_ = iceOK_ = hatOK_ = false;
     for (int i = 0; i < 2; ++i) {
         if (buttonOK_[i]) UnloadTexture(texButton_[i]);
@@ -1010,36 +1004,40 @@ void renderer::drawTerrainCell(const Board& board, int x, int y) {
         Rectangle dst = { (float)px, (float)py, (float)CELL, (float)CELL };
         DrawTexturePro(texIce_, src, dst, Vector2{0,0}, 0, C_WHITE);
     } else if (isW && waterOK_) {
-        // Matches the HTML prototype exactly: static per-cell crop of water.png
-        // plus a 72x72 white ripple overlay scrolling 72px in 9 steps / 1.6s.
-        Rectangle src = { (float)((x * 37 + y * 11) % 440),
-                          (float)((y * 53 + x * 17) % 440),
-                          (float)CELL, (float)CELL };
+        // Water: gently pan the base texture so it flows (bounded source rect)
+        ox += std::sin(t * 0.6f + x * 0.9f + y * 0.4f) * 2.0f;
+        oy += std::sin(t * 0.5f + y * 0.7f) * 2.0f;
+        Rectangle src = { ox, oy, (float)CELL, (float)CELL };
         Rectangle dst = { (float)px, (float)py, (float)CELL, (float)CELL };
         DrawTexturePro(texWater_, src, dst, Vector2{0,0}, 0, C_WHITE);
-        if (rippleOK_) {
-            // CSS animation-delay: -(x*0.13 + y*0.21)s
-            const float phase = t + x * 0.13f + y * 0.21f;
-            const int frame = (int)std::floor(phase / 1.6f * 9.0f);
-            const int step = ((frame % 9) + 9) % 9;
-            const int shift = step * (CELL / 9);
-            if (shift == 0) {
-                DrawTexturePro(texRipple_,
-                    Rectangle{ 0, 0, (float)CELL, (float)CELL },
-                    dst, Vector2{0,0}, 0, C_WHITE);
-            } else {
-                // Tile the 72px ripple horizontally and clip to this cell
-                const int first = CELL - shift;
-                DrawTexturePro(texRipple_,
-                    Rectangle{ (float)shift, 0, (float)first, (float)CELL },
-                    Rectangle{ (float)px, (float)py, (float)first, (float)CELL },
-                    Vector2{0,0}, 0, C_WHITE);
-                DrawTexturePro(texRipple_,
-                    Rectangle{ 0, 0, (float)shift, (float)CELL },
-                    Rectangle{ (float)(px + first), (float)py,
-                               (float)shift, (float)CELL },
-                    Vector2{0,0}, 0, C_WHITE);
+
+        // Animated pixel waves: 8px blocks in stepped bands, integer phase scroll.
+        // Phase offset by (x,y) so the river never blinks in sync; no subpixel blur.
+        const int PW = 8;             // pixel block size (72 = 9 blocks)
+        const int NB = CELL / PW;                // 9
+        const int scroll = (int)(t * 4.0f + x * 3 + y * 5) % NB;
+        for (int band = 0; band < 3; ++band) {
+            const int baseY = 12 + band * 22;
+            for (int b = 0; b < NB; ++b) {
+                const int k = b + scroll;
+                // Broken into short 3-block wave lines instead of a full dashed texture
+                if ((k + band * 2) % 5 >= 3) continue;
+                // lift is -1/0/1 only, 4px per step -> staircase pixel waves
+                const int lift = (int)(1.5f * std::sin(k * 0.72f + band * 1.4f + t * 0.8f));
+                const int yy = py + baseY + lift * 4;
+                if (yy < py + 6 || yy > py + CELL - 10) continue;
+                DrawRectangle(px + b * PW, yy, PW, 3, Fade(C_WHITE, 0.42f));
+                DrawRectangle(px + b * PW, yy + 5, PW, 2,
+                              Fade(Color{96,158,214,255}, 0.20f));
             }
+        }
+        // Sparkle dots on a 4px grid, blinking per frame like 8-bit water highlights
+        for (int k = 0; k < 6; ++k) {
+            const float blink = 0.5f + 0.5f * std::sin(t * 2.2f + k * 1.7f + x + y);
+            if (blink < 0.72f) continue;
+            const int sx = px + ((k * 17 + x * 11) % (CELL - 8));
+            const int sy = py + ((k * 29 + y *  7) % (CELL - 8));
+            DrawRectangle(sx, sy, 4, 4, Fade(C_WHITE, 0.62f));
         }
     } else if (!isW && xmasOn_ && snowOK_) {
         Rectangle src = { ox, oy, (float)CELL, (float)CELL };
@@ -1959,12 +1957,14 @@ void renderer::drawSkillStatus(const Game& game) {
     Rectangle card = { (float)x, (float)y, (float)w, 139.0f };
     DrawRectangleRounded(card, 0.06f, 6, fill);
     DrawRectangleRoundedLines(card, 0.06f, 6, edge);
-    // v22: two in-card mouse buttons, one per skill. Same warm pixel-panel
-    // palette as B's original SHIELD button so the page style is unchanged.
+    // v23: two unmistakably clickable skill buttons, using the exact raised
+    // button language of the status panel (shadow + solid fill + white outline
+    // + large pixel label) so they never blend into the card background.
     // The action arm, legality, cost and cast live in Controller/Model, never
     // here; skillArmed_ == 1/2 highlights the armed button.
     pixelText("SKILLS LEFT", x + 10, y + 6, 1, lab);
     const StatusButton skillBtns[2] = { SHIELD_BTN, POWER_BTN };
+    const char* skillKeys[2] = { "1", "2" };
     bool disabled = false;
 #ifdef RENDERER_HAS_SKILLS
     disabled = game.usesleft(game.getcurrentside()) <= 0;
@@ -1976,27 +1976,29 @@ void renderer::drawSkillStatus(const Game& game) {
         const bool held   = hover && IsMouseButtonDown(MOUSE_LEFT_BUTTON);
         const int dx = (!disabled && held) ? 1 : 0;
         const int dy = (!disabled && held) ? 2 : 0;
-        Rectangle btn = { (float)b.x, (float)b.y, (float)b.w, (float)b.h };
-        Rectangle pressed = { btn.x + dx, btn.y + dy, btn.width, btn.height };
-        if (!disabled) {
-            const Color tone = active ? Color{231,196,128,255}
-                              : (hover ? Color{246,231,197,255} : Color{234,224,203,255});
-            DrawRectangleRounded(pressed, 0.30f, 8, tone);
-            drawButtonSkin(b.x + dx, b.y + dy, b.w, b.h, held, shopSkinOn_);
-            if (active) DrawRectangleRounded(pressed, 0.30f, 8, Fade(C_GOLD, 0.22f));
-            DrawRectangleRoundedLines(pressed, 0.30f, 8,
-                                      active ? Color{151,103,42,255}
-                                      : (hover ? C_TEXT : Color{177,159,125,255}));
-        }
-        if (disabled) DrawRectangleRounded(btn, 0.30f, 8, Color{238,234,223,255});
-        DrawRectangleRoundedLines(btn, 0.30f, 8,
-                                  disabled ? C_FRAME : (active ? Color{151,103,42,255} : edge));
-        const std::string caption = disabled ? std::string(b.label) + ": NO USES"
-                                  : (active ? std::string(b.label) + ": CANCEL"
-                                            : std::string(b.label) + "  [" + std::to_string(i + 1) + "]");
+
+        DrawRectangleRounded(
+            Rectangle{ (float)(b.x + 2), (float)(b.y + 3), (float)b.w, (float)b.h },
+            0.28f, 8, Fade(C_SHADOW, 0.32f));
+        Rectangle r = { (float)(b.x + dx), (float)(b.y + dy),
+                        (float)b.w, (float)b.h };
+        const Color fill = active ? C_GOLD : C_HEAD;
+        DrawRectangleRounded(r, 0.28f, 8,
+                             Fade(fill, disabled ? 0.28f : (hover ? 0.95f : 0.78f)));
+        drawButtonSkin(b.x + dx, b.y + dy, b.w, b.h, !disabled && held, shopSkinOn_);
+        if (disabled) DrawRectangle(b.x, b.y, b.w, b.h, Fade(C_CARD, .50f));
+        else if (active) DrawRectangle(b.x, b.y, b.w, b.h, Fade(C_GOLD, .22f));
+        DrawRectangleRoundedLines(r, 0.28f, 8,
+                                  Fade(C_WHITE, disabled ? 0.35f : (hover ? 0.98f : 0.78f)));
+
+        const std::string caption = disabled ? std::string(b.label) + " OFF"
+                                  : (active ? std::string(b.label) + " ON"
+                                            : std::string(b.label));
         pixelTextCenter(caption.c_str(), b.x + b.w / 2,
-                        b.y + (b.h - 7) / 2 + dy, 1,
-                        disabled ? C_MUTED : C_TEXT);
+                        b.y + (b.h - 14) / 2 + dy, 2,
+                        disabled ? Fade(C_TEXT, 0.45f) : C_TEXT);
+        if (!disabled)
+            pixelText(skillKeys[i], b.x + b.w - 9, b.y + 2, 1, Fade(C_TEXT, 0.72f));
     }
 
     const int cy = y + 51;
@@ -2036,7 +2038,7 @@ void renderer::drawSkillStatus(const Game& game) {
         const char* prompt = shield ? "SHIELD: PICK YOUR PIECE" : "POWER: PICK YOUR PIECE";
         pixelTextCenter(prompt, x + w / 2, y + 113, 1, C_TEXT);
     } else {
-        pixelTextCenter("CLICK SHIELD / POWER +2", x + w / 2, y + 116, 1, lab);
+        pixelTextCenter("CLICK A SKILL BUTTON ABOVE", x + w / 2, y + 116, 1, lab);
     }
 }
 #endif
