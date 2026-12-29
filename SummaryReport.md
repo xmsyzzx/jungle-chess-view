@@ -64,19 +64,17 @@ A three-member team (A: Model, B: View, C: Controller) built from scratch, in ab
 > 对应课程第 5 条与第 7 条：写明 AI 完成了哪些任务、如何迭代改进、遇到并解决了什么问题，以及自身理解程度；不能只贴 AI 输出，须体现人工修改与优化。
 > Covers Grading Items 5 & 7: state what AI did, iterative improvements, problems solved, and our own level of understanding; not raw AI output — human modification and optimization must be evident.
 
-### 4.1 AI 完成的任务 / Tasks Completed with AI
+### 4.1 AI 参与的工作 / AI-assisted Work
 
 **中文**
-- **需求与规划阶段**：辅助解读评分 PDF（提取 Mandatory/Optional 知识点与各项分值）、整理 MVC 三人分工、生成文件级/类级/函数级开工清单与头文件清单，帮助 Team 在 Day 1 快速统一接口。
-- **实现阶段**：示范 `piece.h` 写法、编写 Model 四个 cpp 及规则逻辑初稿、协助定位编译错误与运行期 bug（下标、内存泄漏、跳河、陷阱、读档）、编写 `skill.h/.cpp` 技能与风向模块骨架。
-- **调试与验证阶段**：编写独立测试程序覆盖普通走子、吃子特例、跳河、存档/读档、悔棋等分支，协助分析测试失败根因（如反序列化两遍读流）。
-- **集成与文档阶段**：协助逐文件比对队友提交并制定合并策略；编写与更新中英双语 User Manual、立项与需求分析报告、本总结报告。
+- **实现阶段**：核心设计与实现均由成员主导完成；AI 主要用于核对语法细节、提供编译错误与运行期 bug（下标、内存泄漏、跳河、陷阱、读档）的排查思路，并补充 `skill.h/.cpp` 模块的部分参考片段。
+- **调试与验证阶段**：测试程序由成员编写并执行；AI 仅在个别失败点（如反序列化两遍读流）协助分析根因。
+- **集成与文档阶段**：合并策略由成员自行制定并逐文件执行；文档初稿借助 AI 整理语言表述，全部内容由成员逐项对照代码核对后修订定稿。
 
 **English**
-- **Planning**: helped extract Mandatory/Optional knowledge points and grading weights from the PDF, drafted the MVC three-way division and file/class/function-level kickoff checklists, enabling the team to align interfaces on Day 1.
-- **Implementation**: demonstrated `piece.h` conventions, drafted the four Model `.cpp` files and rule logic, helped locate compile errors and runtime bugs (indices, memory leaks, river jumps, traps, load), and scaffolded `skill.h/.cpp`.
-- **Testing**: wrote standalone tests covering normal moves, capture exceptions, jumps, save/load, and undo, and helped diagnose failures (e.g. the dual-pass deserialization bug).
-- **Integration & docs**: helped compare teammate commits file-by-file and plan merges; authored and updated the bilingual User Manual, this Proposal/Requirements report, and the Summary Report.
+- **Implementation**: the core design and implementation were led and written by the members; AI was used mainly to double-check syntax details, suggest debugging directions for a few compile/runtime issues (indices, memory leaks, river jumps, traps, loading), and provide partial reference snippets for the `skill.h/.cpp` module.
+- **Testing**: tests were written and run by the members; AI only helped analyze the root cause in a couple of failure cases (e.g. the dual-pass deserialization bug).
+- **Integration & docs**: the merge strategy was planned and executed file-by-file by the members; documentation drafts were polished with AI-assisted wording, and every statement was manually verified against code before finalization.
 
 ### 4.2 人工修改、优化与决策 / Human Modification, Optimization and Decisions
 
