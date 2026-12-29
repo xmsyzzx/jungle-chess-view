@@ -39,21 +39,21 @@
 
 | 成员 / Member | 角色 / Role | 负责文件 / Files | 职责范围 / Responsibilities |
 |---|---|---|---|
-| 成员 A（ZEH） | Model（数据 + 规则引擎） | `piece.h/.cpp`、`board.h/.cpp`、`game.h/.cpp`、`saveload.h/.cpp`、`skill.h/.cpp` | 定义棋子类族、棋盘、走法/吃子/胜负规则、存档格式，以及独立的技能与风向模块；不碰界面与交互 |
-| 成员 B（Kyliedd） | View（界面渲染） | `Renderer.h/.cpp`、`assets/` | 只读 `game`/`board` 绘制棋盘、菜单、状态面板、技能按钮与圣诞皮肤；提供按钮命中矩形与坐标换算，不修改数据、不判规则 |
-| 成员 C（xmsyzzx） | Controller（交互 + 调度） | `GameController.h/.cpp`、`moveprovider.h/.cpp`、`main.cpp` | 连接 Model 与 View 的唯一桥梁：屏幕状态机、鼠标/快捷键路由、走子管道、悔棋快照、商店进度、人类/AI 出招策略 |
+| 郑恩和 / Zheng Enhe | Model（数据 + 规则引擎） | `piece.h/.cpp`、`board.h/.cpp`、`game.h/.cpp`、`saveload.h/.cpp`、`skill.h/.cpp` | 定义棋子类族、棋盘、走法/吃子/胜负规则、存档格式，以及独立的技能与风向模块；不碰界面与交互 |
+| 刘子沐 / Liu Zimu | View（界面渲染） | `Renderer.h/.cpp`、`assets/` | 只读 `game`/`board` 绘制棋盘、菜单、状态面板、技能按钮与圣诞皮肤；提供按钮命中矩形与坐标换算，不修改数据、不判规则 |
+| 王柯宇 / Wang Keyu | Controller（交互 + 调度） | `GameController.h/.cpp`、`moveprovider.h/.cpp`、`main.cpp` | 连接 Model 与 View 的唯一桥梁：屏幕状态机、鼠标/快捷键路由、走子管道、悔棋快照、商店进度、人类/AI 出招策略 |
 
 **中文**
-- **协作方式**：第一天先把 Model 的公开接口（`piece.h`/`board.h`/`game.h`）定死，B、C 据此并行开工；任何接口变更先在群内同步。
+- **协作方式**：第一天先把 Model 的公开接口（`piece.h`/`board.h`/`game.h`）定死，刘子沐（View）、王柯宇（Controller）据此并行开工；任何接口变更先在群内同步。
 - **单向数据流**：`main → GameController → (humanpicker / aigreedy) → game.trymove → View 刷新`；Controller 不直接改棋盘，View 只读 `const&`。
-- 项目后期 View 与 Controller 由成员 B/C 协同合并推进，界面与交互（含技能按钮、菜单、AI 决策）统一迭代；成员 A 专注 Model 规则与技能模块。
-- **最终 Demo**：三人各自负责讲解并演示自己那一层（A 讲规则与技能/风向，B 讲界面与菜单，C 讲交互、AI 与存读档/悔棋）。
+- 项目后期 View 与 Controller 由刘子沐、王柯宇协同合并推进，界面与交互（含技能按钮、菜单、AI 决策）统一迭代；郑恩和专注 Model 规则与技能模块。
+- **最终 Demo**：三人各自负责讲解并演示自己那一层（郑恩和讲规则与技能/风向，刘子沐讲界面与菜单，王柯宇讲交互、AI 与存读档/悔棋）。
 
 **English**
-- **Collaboration**: Model's public interfaces (`piece.h`/`board.h`/`game.h`) were frozen on day one so B and C could work in parallel; any interface change was announced to the group first.
+- **Collaboration**: Model's public interfaces (`piece.h`/`board.h`/`game.h`) were frozen on day one so Liu Zimu (View) and Wang Keyu (Controller) could work in parallel; any interface change was announced to the group first.
 - **Unidirectional data flow**: `main → GameController → (humanpicker / aigreedy) → game.trymove → View refresh`; Controller never mutates the board directly and View only reads `const&`.
-- Later in the project, View and Controller were co-developed and merged by members B/C (skill buttons, menus, AI decisions), while member A focused on the Model rules and skill module.
-- **Final Demo**: each member explains and demonstrates their own layer (A: rules, skills & wind; B: rendering & menus; C: interaction, AI, save/load & undo).
+- Later in the project, View and Controller were co-developed and merged by Liu Zimu and Wang Keyu (skill buttons, menus, AI decisions), while Zheng Enhe focused on the Model rules and skill module.
+- **Final Demo**: each member explains and demonstrates their own layer (Zheng Enhe: rules, skills & wind; Liu Zimu: rendering & menus; Wang Keyu: interaction, AI, save/load & undo).
 
 ---
 
