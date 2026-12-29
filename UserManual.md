@@ -5,8 +5,8 @@
 > Course: C++ Programming | Deliverable: User Manual (20 points)
 > Read Section 7 before testing — all operation and input restrictions are stated there. Undocumented restrictions are penalized in the defense.
 
-> 版本：v2（中英双语，对应 Controller v7 / Renderer v22 / Model 技能版）
-> Version 2 (bilingual, matches Controller v7 / Renderer v22 / Model with skills)
+> 版本：v3（中英双语，对应最新 Controller / Renderer / Model 技能版；人机技能按钮一对、双人两对；AI 搜索深度 4）
+> Version 3 (bilingual, matches the latest Controller / Renderer / Model with skills; one skill-button pair in vs-AI, two pairs in two-player; Alpha-Beta depth 4)
 
 ---
 
@@ -44,7 +44,7 @@
 
 - 对局中按 `ESC` 或点右上角 `MENU` 按钮进入暂停页（棋盘与 AI 完全冻结）；暂停页再按 `ESC` 或点 `RESUME` 继续。
 - 棋盘：7 列 × 9 行，每格 72 像素，坐标 `x=0..6`（左→右）、`y=0..8`（上→下）。红方在上（`y=0..2`），蓝方在下（`y=6..8`），河在 `y=3..5`。
-- 右侧状态面板：`TURN`（当前方）、`STEP`（步数）、`STATE`（`RUNNING` / `RED_WIN` / `BLUE_WIN` / `DRAW`）、技能卡（`SKILLS LEFT` + 两个技能按钮，仅技能模式显示）、`SELECTED` / `LAST MOVE` / `MOVE LOG`（走子记录）、五个功能按钮（`SAVE` / `LOAD` / `UNDO` / `AI` / `RESTART`）。
+- 右侧状态面板：`TURN`（当前方）、`STEP`（步数）、`STATE`（`RUNNING` / `RED_WIN` / `BLUE_WIN` / `DRAW`）、技能卡（仅技能模式显示，按钮随模式而异：**人机对战**仅显示人类红方一对 `SHIELD` / `POWER` 按钮 + 双方剩余次数紧凑计数；**双人热座**则红、蓝双方各有一对 `SHIELD` / `POWER` 按钮，各自标剩余次数）、`SELECTED` / `LAST MOVE` / `MOVE LOG`（走子记录）、五个功能按钮（`SAVE` / `LOAD` / `UNDO` / `AI` / `RESTART`）。
 - 底部圣诞商店条：`CHRISTMAS SHOP`、`POINTS x / 3`、`REDEEM`、`SKIN`。
 - 等级代号：`M` 鼠、`C` 猫、`D` 狗、`W` 狼、`P` 豹、`T` 虎、`L` 狮、`E` 象。走子记录如 `1 R-M (0,2)->(0,3)`，`x B-C` 表示吃子；技能记录如 `R SHIELD @ (2,1)`。
 
@@ -60,7 +60,7 @@ After launch, move through four menu pages before a match:
 
 - During a match press `ESC` or click the top-right `MENU` button to open Pause (the board and AI are fully frozen); press `ESC` or click `RESUME` to return.
 - Board: 7 columns × 9 rows, 72 px per cell, coordinates `x=0..6` (left→right), `y=0..8` (top→bottom). Red is on top (`y=0..2`), Blue on bottom (`y=6..8`), river at `y=3..5`.
-- Right status panel: `TURN`, `STEP`, `STATE` (`RUNNING` / `RED_WIN` / `BLUE_WIN` / `DRAW`), skill card (`SKILLS LEFT` + two skill buttons, shown only in Skills mode), `SELECTED` / `LAST MOVE` / `MOVE LOG`, and five function buttons (`SAVE` / `LOAD` / `UNDO` / `AI` / `RESTART`).
+- Right status panel: `TURN`, `STEP`, `STATE` (`RUNNING` / `RED_WIN` / `BLUE_WIN` / `DRAW`), skill card (shown only in Skills mode; buttons depend on mode: **vs Computer** shows only the human Red pair `SHIELD` / `POWER` plus a compact count of both sides' uses; **Two Players** gives Red and Blue each their own `SHIELD` / `POWER` pair with individual counts), `SELECTED` / `LAST MOVE` / `MOVE LOG`, and five function buttons (`SAVE` / `LOAD` / `UNDO` / `AI` / `RESTART`).
 - Bottom Christmas shop strip: `CHRISTMAS SHOP`, `POINTS x / 3`, `REDEEM`, `SKIN`.
 - Rank codes: `M` Mouse, `C` Cat, `D` Dog, `W` Wolf, `P` Leopard, `T` Tiger, `L` Lion, `E` Elephant. Example move `1 R-M (0,2)->(0,3)`; `x B-C` marks a capture; skill entry e.g. `R SHIELD @ (2,1)`.
 
@@ -88,17 +88,21 @@ After launch, move through four menu pages before a match:
 
 **中文**
 - 两种方式进入瞄准：点右侧技能卡的 `SHIELD`（金钟罩）或 `POWER`（神兵附体）按钮，或按 `1` / `2` 键。再按一次同一技能＝取消瞄准。
+- 按钮按对局模式区分：**人机对战**只显示并响应人类（红方）的一对按钮；**双人热座**红、蓝双方各有一对按钮，各自标出剩余次数。**非当前回合方的按钮置灰且不响应**；人机模式下也不允许玩家操作蓝方技能。
+- 次数按「方 × 技能」独立计算：每方每种技能各 3 次（即金钟罩、神兵附体各自独立 3 次，互不占用）。
 - 进入瞄准后点「己方一只活兽」施放；点空格/敌兽或施放成功都会自动解除瞄准。
 - 金钟罩：该兽 2 回合内免疫被吃；神兵附体：该兽 2 回合内战力 +2。
 - 技能不换边、不判胜，施放后仍轮到己方走子；施放前会拍快照，悔棋可连同增益一起撤销。
-- 技能模式下人机对战，电脑（蓝方）也会用 Alpha-Beta 决策施放技能。
+- 技能模式下人机对战，电脑（蓝方）也会用 Alpha-Beta 搜索（深度 4）决策走子与施放技能。
 
 **English**
 - Enter aiming by clicking the `SHIELD` or `POWER` button on the right skill card, or pressing `1` / `2`. Press the same skill again to cancel aiming.
+- Buttons depend on mode: **vs Computer** shows and responds only to the human (Red) pair; **Two Players** gives Red and Blue each their own pair, each with its own remaining count. **Buttons of the side not to move are greyed out and inert**; in vs-AI mode the player cannot operate Blue's skills.
+- Uses are counted per side × per skill: 3 uses for each skill of each side (Shield and Power are independent, 3 each, not shared).
 - While aiming, click one living own piece to cast. Clicking an empty/enemy cell or a successful cast clears aiming.
 - `SHIELD` (Golden Bell): the piece is immune to capture for 2 turns. `POWER` (Divine Power): +2 strength for 2 turns.
 - A skill does not pass the turn or check victory; the same side still moves afterward. A snapshot is taken before casting so Undo rolls back the buff too.
-- In Skills vs-computer mode, the AI (Blue) also decides when to cast skills via Alpha-Beta search.
+- In Skills vs-computer mode, the AI (Blue) also uses Alpha-Beta search (depth 4) to decide moves and skill casting.
 
 ### 3.3 快捷键 / Keyboard Shortcuts
 
@@ -152,12 +156,12 @@ Shortcuts share the same action logic as their buttons and work only during play
 
 **中文**
 技能系统独立在 `skill.h` / `skill.cpp`，未改动 `piece` / `board`。
-- **增益多态类族**：抽象基类 `buff` + 派生类 `shieldbuff`（金钟罩，免被吃）、`powerbuff`（神兵附体，战力 +2）；每方每局 3 次，增益持续 2 回合，同兽不可重复挂同类增益。
+- **增益多态类族**：抽象基类 `buff` + 派生类 `shieldbuff`（金钟罩，免被吃）、`powerbuff`（神兵附体，战力 +2）；每方每种技能各 3 次，增益持续 2 回合，同兽不可重复挂同类增益。
 - **风向跳河**：每 2 回合随机刷新风向（北/南/西/东/无风）与受益方（红/蓝/双方）。非无风时，只有受益方的狮/虎可**沿风向**跳河，逆风或侧风不能跳；无风时回归标准跳河规则。首回合为无风。
 
 **English**
 The skill system lives in `skill.h` / `skill.cpp`; `piece` and `board` are unchanged.
-- **Polymorphic buff family**: abstract base `buff` with derived `shieldbuff` (Golden Bell, immune to capture) and `powerbuff` (Divine Power, +2 strength). 3 uses per side per game, each buff lasts 2 turns, and the same piece cannot receive the same buff twice.
+- **Polymorphic buff family**: abstract base `buff` with derived `shieldbuff` (Golden Bell, immune to capture) and `powerbuff` (Divine Power, +2 strength). 3 uses per side per skill, each buff lasts 2 turns, and the same piece cannot receive the same buff twice.
 - **Wind-controlled river jump**: every 2 turns the wind refreshes randomly with a direction (North/South/West/East/Calm) and a favoured side (Red/Blue/Both). When not Calm, only the favoured side's Lion/Tiger may jump **along the wind direction**; jumping against or across the wind is illegal. Calm restores the standard jump rule. The first turn starts Calm.
 
 ---
@@ -200,8 +204,8 @@ The skill system lives in `skill.h` / `skill.cpp`; `piece` and `board` are uncha
    **No entering own den**: Red `(3,0)`, Blue `(3,8)`.
 5. **下水与吃子限制**：仅鼠能入水；水陆之间不可互吃；狮虎跳河须跨连续水面并落在对岸第一块陆地，水面有兽挡路则不可跳。
    **Water & capture**: only Mouse enters water; no cross-terrain capture; Lion/Tiger jump must be clear and land on the opposite bank.
-6. **技能限制**：仅技能模式可用；仅能对当前方活兽施放；每方每局 3 次；同兽不可重复挂同类增益；次数用尽或经典模式下按钮置灰/无效；瞄准中点空格或敌兽会取消且不消耗次数。
-   **Skills**: Skills mode only; only on a living own piece; 3 uses/side/game; no duplicate buff of the same kind on one piece; buttons greyed out / inert in Classic mode or at 0 uses; clicking empty/enemy while aiming cancels without consuming a use.
+6. **技能限制**：仅技能模式可用；仅能对当前方活兽施放；每方每种技能各 3 次（金钟罩、神兵附体独立计）；同兽不可重复挂同类增益；**非当前回合方的按钮置灰且不响应**，人机模式下蓝方技能由 AI 操作、玩家不可点；次数用尽或经典模式下按钮置灰/无效；瞄准中点空格或敌兽会取消且不消耗次数。
+   **Skills**: Skills mode only; only on a living own piece; 3 uses/side/skill (Shield and Power counted independently); no duplicate buff of the same kind on one piece; **buttons of the side not to move are greyed out and inert**, and in vs-AI mode Blue's skills are AI-controlled and not clickable; buttons greyed out / inert in Classic mode or at 0 uses; clicking empty/enemy while aiming cancels without consuming a use.
 7. **风向限制**：非无风时仅受益方狮虎可顺风跳河（技能模式相关）。
    **Wind**: when not Calm, only the favoured side's Lion/Tiger may jump along the wind (Skills-related).
 8. **棋局结束冻结**：`STATE` 为 `RED_WIN`/`BLUE_WIN`/`DRAW` 时棋盘不接受走子/技能，仅 `RESTART`/`R`、`L`、`U`、`MENU` 及面板按钮可用。
