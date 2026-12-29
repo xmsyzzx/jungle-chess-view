@@ -92,8 +92,9 @@
   class humanpicker : public moveprovider {  // 缓存鼠标事件投喂的一手棋
       void offer(int fx, int fy, int tx, int ty); void clear();
   };
-  class aigreedy : public moveprovider {     // 蓝方：60 帧冷却 + 贪心吃大子
+  class aigreedy : public moveprovider {     // 蓝方：45 帧冷却 + Alpha-Beta 搜索 + 技能决策
       explicit aigreedy(const game& g); void reset();
+      bool nextskill(int& id, int& x, int& y) override;  // 金钟罩/神兵收益评估
   };
 
 ==================================================

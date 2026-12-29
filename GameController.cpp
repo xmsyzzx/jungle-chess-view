@@ -158,6 +158,13 @@ void GameController::movePhase() {
                         ? static_cast<moveprovider&>(bot_)
                         : static_cast<moveprovider&>(human_);
 
+    // 技能规则下先问 AI 要不要放技能：与人类按钮/快捷键走同一条 doTrySkill 管道，
+    // 技能不换边，所以本帧随后照常问一手走子（放完技能 AI 会自行短暂停顿）。
+    if (skillmode_ && aimode_ && game_.getcurrentside() == BLUE) {
+        int id = -1, sx = 0, sy = 0;
+        if (bot_.nextskill(id, sx, sy)) doTrySkill(id, sx, sy);
+    }
+
     int fx, fy, tx, ty;
     if (p.nextmove(fx, fy, tx, ty)) {
         doTryMove(fx, fy, tx, ty);           // 人类和电脑走同一条管道
@@ -320,22 +327,11 @@ void GameController::armSkill(int id) {
 // 人类的核心交互：先处理技能瞄准，再走选子/换选/走子流程
 // ------------------------------------------------------------
 void GameController::onCellClicked(int x, int y) {
-    // —— 技能瞄准模式：点己方活兽 → 施放（成败都解除瞄准，不卡死）——
+    // —— 技能瞄准模式：点己方活兽 → 统一管道施放（成败都解除瞄准，不卡死）——
     if (skillarmed_ >= 0) {
         piece* p = game_.getboard().pieceat(x, y);
-        if (p != nullptr && p->isalive() && p->getside() == game_.getcurrentside()) {
-            if (game_.useskill(skillarmed_, x, y)) {
-                // 记入面板行与棋谱（ASCII）
-                const char* sk = (skillarmed_ == SKILL_SHIELD) ? "SHIELD" : "POWER";
-                std::string line = std::string(game_.getcurrentside() == RED ? "R " : "B ")
-                                 + sk + " @ (" + std::to_string(x) + "," + std::to_string(y) + ")";
-                panellines_.push_back(line);
-                if (panellines_.size() > 8) panellines_.erase(panellines_.begin());
-                std::ofstream log(LOG_PATH, std::ios::app);
-                if (log) log << (game_.getcurrentside() == RED ? "RED " : "BLUE ")
-                             << "uses " << sk << " on (" << x << ',' << y << ")\n";
-            }
-        }
+        if (p != nullptr && p->isalive() && p->getside() == game_.getcurrentside())
+            doTrySkill(skillarmed_, x, y);
         skillarmed_ = -1;    // 点空格/敌兽/成功施放都解除瞄准
         return;
     }
@@ -389,6 +385,34 @@ void GameController::refreshTargets() {
                 caps_.push_back(std::make_pair(tx, ty));
         }
     }
+}
+
+// ------------------------------------------------------------
+// 技能管道：人类按钮/快捷键与 AI 决策共用
+//   快照 → useskill → 入悔棋栈 → 记棋谱/面板行（技能不换边）
+// ------------------------------------------------------------
+bool GameController::doTrySkill(int id, int x, int y) {
+    piece* p = game_.getboard().pieceat(x, y);
+    if (p == nullptr || !p->isalive() || p->getside() != game_.getcurrentside()) return false;
+
+    // 1. 施放前拍快照：悔棋连技能 buff 一起回滚
+    std::string snap = std::string("undo_") + std::to_string(undostack_.size()) + ".txt";
+    saveload::save(game_, snap);
+
+    // 2. 合法性与执行全在 Model
+    if (!game_.useskill(id, x, y)) return false;
+
+    // 3. 入悔棋栈 + 记面板行与棋谱
+    undostack_.push_back(snap);
+    const char* sk = (id == SKILL_SHIELD) ? "SHIELD" : "POWER";
+    std::string line = std::string(game_.getcurrentside() == RED ? "R " : "B ")
+                     + sk + " @ (" + std::to_string(x) + "," + std::to_string(y) + ")";
+    panellines_.push_back(line);
+    if (panellines_.size() > 8) panellines_.erase(panellines_.begin());
+    std::ofstream log(LOG_PATH, std::ios::app);
+    if (log) log << (game_.getcurrentside() == RED ? "RED " : "BLUE ")
+                 << "uses " << sk << " on (" << x << ',' << y << ")\n";
+    return true;   // 技能不换边、不判胜，故不调 processTurn
 }
 
 // ------------------------------------------------------------
@@ -544,6 +568,7 @@ void GameController::doLoad() {
         stuckframes_ = 0;
         skillarmed_ = -1;
         human_.clear();
+        bot_.reset();
         phase_ = game_.isover() ? PHASE_OVER : PHASE_PLAYING;
 
         std::ofstream log(LOG_PATH);

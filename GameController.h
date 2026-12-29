@@ -118,6 +118,9 @@ private:
     // 选中后重算可走/可吃格（合法性全问 Model 的 islegalmove）
     void refreshTargets();
 
+    // 技能管道：人类按钮/快捷键与 AI 决策共用
+    // = 快照 → useskill → 入悔棋栈 → 记棋谱/面板行（技能不换边）
+    bool doTrySkill(int id, int x, int y);
     // 走子管道：人类和 AI 共用（单向数据流的同一入口）
     // = 快照 → trymove → 入悔棋栈 → 记棋谱/面板行 → processTurn
     bool doTryMove(int fx, int fy, int tx, int ty);
