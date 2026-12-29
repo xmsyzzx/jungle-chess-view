@@ -297,14 +297,13 @@ private:
 #ifdef RENDERER_USE_RAYLIB
     // Textures: 3 terrain + 3 Christmas terrain/hat + 8 portraits + 1 throne
     Texture2D texGrass_, texWater_, texWood_;
-    Texture2D texRipple_;                // Scrolling 72x72 water ripple overlay
     Texture2D texSnow_, texIce_, texHat_;
     Texture2D texThrone_;
     Texture2D texPiece_[8];
     Texture2D texButton_[2];             // Biscuit / Christmas pixel quilting
     RenderTexture2D pauseFrame_;          // Cached board behind the pause overlay
     RenderTexture2D canvasFrame_;         // Logical 1000x900 presentation canvas
-    bool grassOK_, waterOK_, woodOK_, throneOK_, pieceOK_[8], rippleOK_;
+    bool grassOK_, waterOK_, woodOK_, throneOK_, pieceOK_[8];
     bool snowOK_, iceOK_, hatOK_, buttonOK_[2], pauseFrameOK_, canvasFrameOK_;
     Vector2 screenPoint(int x, int y) const;
     float screenScale() const;
