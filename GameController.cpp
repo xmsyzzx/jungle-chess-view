@@ -618,6 +618,7 @@ void GameController::toggleAi() {
 // 动作 6：装备/卸下圣诞皮肤（SKIN 按钮 + X 键）——需已解锁
 // ------------------------------------------------------------
 void GameController::toggleSkin() {
+    if (phase_ == PHASE_MENU || phase_ == PHASE_PAUSED) return;  // 与其余动作函数一致
     if (unlocked_) equipped_ = !equipped_;
 }
 // ---- 皮肤 equip 的公共实现：NORMAL 永远可换，XMAS 需已解锁 ----

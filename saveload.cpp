@@ -53,6 +53,17 @@ bool saveload::load(game& g, const string& path) {
         if (data[i][4] == 1 && !inb(data[i][2], data[i][3])) return false;
     }
 
+    // 坐标唯一性校验：两只存活兽不能占同一格。
+    // 否则后写的会覆盖先写的 board 指针，那只兽在棋盘上凭空"消失"，
+    // 而 owned_ 里它仍算存活 —— 局面会自相矛盾。
+    for (int i = 0; i < 16; ++i) {
+        if (data[i][4] != 1) continue;
+        for (int j = i + 1; j < 16; ++j) {
+            if (data[j][4] != 1) continue;
+            if (data[i][2] == data[j][2] && data[i][3] == data[j][3]) return false;
+        }
+    }
+
     // 校验通过：先重开到初始局面（16 只兽全在起点、全存活），再按文件逐只改
     g.restart();
     for (size_t k = 0; k < g.owned_.size(); ++k) {

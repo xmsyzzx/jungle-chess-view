@@ -21,7 +21,10 @@ public:
     virtual bool nextmove(int& fx, int& fy, int& tx, int& ty) = 0;
     // 可选的"走子前技能"：人类走界面按钮，AI 在此给出技能决策；
     // 默认不施放，不影响人类策略。
-    virtual bool nextskill(int& id, int& x, int& y) { return false; }
+    // [[maybe_unused]]：默认实现用不到这三个出参，但签名要固定给派生类覆盖
+    virtual bool nextskill([[maybe_unused]] int& id,
+                           [[maybe_unused]] int& x,
+                           [[maybe_unused]] int& y) { return false; }
 };
 
 // ---------- 策略一：人类出招者 ----------

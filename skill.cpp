@@ -209,7 +209,13 @@ bool skill::deserialize(std::istream& f, const game& g) {
         rec x;
         if (!(f >> x.s >> x.r >> x.k >> x.bo >> x.t)) return false;
         if (x.s < 0 || x.s > 1 || x.r < 0 || x.r > 7 ||
-            (x.k != BUFF_SHIELD && x.k != BUFF_POWER) || x.t <= 0) return false;
+            (x.k != BUFF_SHIELD && x.k != BUFF_POWER)) return false;
+        if (x.t <= 0 || x.t > 99) return false;         // 持续回合也要限幅
+        // 战力加成也要限幅：否则损坏的存档能写入任意大的加成
+        if (x.bo < 0 || x.bo > POWER_BONUS) return false;
+        // 同一只兽最多一条 buff 记录：否则后面一条会覆盖前面一条的指针
+        for (size_t j = 0; j < rows.size(); ++j)
+            if (rows[j].s == x.s && rows[j].r == x.r) return false;
         rows.push_back(x);
     }
 

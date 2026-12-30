@@ -443,6 +443,7 @@ bool aigreedy::nextmove(int& fx, int& fy, int& tx, int& ty) {
         }
     }
 
+    if (best.empty()) return false;    // 理论上不可达（roots 非空即必有候选），防御性保护
     const smove& chosen = best[static_cast<size_t>(std::rand()) % best.size()];
     fx = chosen.fx; fy = chosen.fy; tx = chosen.tx; ty = chosen.ty;
     skilldone_ = false;

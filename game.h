@@ -4,13 +4,13 @@
 #include "board.h"
 #include "piece.h"
 #include <memory>       // skill 模块：unique_ptr 持有
-#include <vector>       // ⚠️ 临时补丁需要（见下方标记块）
+#include <vector>       // owned_：持有全部 16 只兽
 
 enum gamestate{
     RUNNING,RED_WIN,BLUE_WIN,DRAW
 };
 
-class saveload;         // ⚠️ 临时补丁：friend 前向声明
+class saveload;         // 前向声明（存读档需要访问私有成员）
 class skill;            // 技能模块：前向声明，避免循环包含
 
 class game{
@@ -19,20 +19,18 @@ private:
     side currentside_;
     gamestate state_;
 
-    // ⚠️ ======================================================
-    // ⚠️ 临时补丁开始（C 为跑通 Demo 代写 Model 实现所需的最小改动；
-    //    A 正式交付 piece.cpp/board.cpp/game.cpp/saveload.cpp 后，
-    //    本补丁块连同 game.cpp 一并整体替换。2026-12-27）
-    // ==========================================================
-    std::vector<piece*> owned_;      // 持有全部 16 只兽，负责 new / delete
-    std::unique_ptr<skill> skill_;   // 技能模块（增益多态类族 + 风向跳河）
+    // ---- 两块私有数据与它们的生命周期约定 ----
+    // owned_：持有全部 16 只兽，统一 new / delete，棋盘只存指针不负责释放。
+    // skill_：技能模块（增益多态类族 + 风向跳河），用 unique_ptr 持有，
+    //         随 game 析构自动释放，不需要手写 delete。
+    std::vector<piece*> owned_;
+    std::unique_ptr<skill> skill_;
+
 public:
-    ~game();                         // 释放 owned_
+    ~game();                         // 释放 owned_；skill_ 由 unique_ptr 自动释放
     void restart();                  // 重开一局（Controller 的"再来一局"依赖它）
     friend class saveload;           // 存读档需要直接访问 board_ / owned_
     friend class skill;              // 技能模块需要直接访问 board_ / owned_ / currentside_
-    // ⚠️ 临时补丁结束
-    // ==========================================================
 
     game();               // 构造函数：开局调 board_.init()、红方先走
     side getcurrentside() const;
