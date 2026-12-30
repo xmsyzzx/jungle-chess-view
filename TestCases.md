@@ -102,7 +102,7 @@
 7. 走入敌方兽穴 → 胜利结算画面（UI-14）
 
 **归档清单 / Archive checklist**：
-- [x] 截图 `shot_01`…`shot_14.png`（§3 表格「截图」列）已放入 `screenshots/`；其中 `shot_08b_demo_save.png` 为答辩演示存档读档画面
+- [x] 截图 `shot_01_title.png`…`shot_14_win.png`（§3 表格「截图」列，共 15 张）已放入 `screenshots/`；其中 `shot_08b_demo_save.png` 为答辩演示存档读档画面
 - [x] 完整录屏 `demo_video.mp4`（短版）与 `JungleChess_Feature_Demo_Extended_2m30.mp4`（加长版）
 - [x] 答辩演示数据：仓库内 `save.txt`（红鼠已推进到 (3,7)、风向 NORTH 剩 2 回合），与可执行文件同目录，现场按 `L` 直接读档即可展示技能 / 悔棋 / 胜负
 - [x] 提交前清理其余测试残留（`undo_*.txt`、`moves.log`、`shop.txt`），仓库仅保留演示用 `save.txt`
