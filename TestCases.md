@@ -15,8 +15,8 @@
 | 运行 Run | 从含 `assets/` 的目录启动 `jungle.exe`；逻辑窗口 1000×900，可最大化缩放 |
 | 方法 Method | ① Model 层：以 V2 存档精确构造场景，自动化断言 `islegalmove / trymove / useskill / checkwin / save / load`（§2）；② 界面与交互层：按 §3 逐项手动走查并截图；③ 完整玩法录屏见 §5 |
 
-> Model 层 §2 的 33 项断言已在本机用当前 `main` 源码实际编译运行并全部通过（`ALL PASSED: 33 checks`）；§3 的界面与交互项、§5 的录屏与截图须在最终构建上现场执行归档，本文件给出精确的预期结果与操作路径。
-> The 33 Model assertions in §2 were compiled and run against the current `main` sources (`ALL PASSED: 33 checks`). GUI/interaction cases (§3) and the screen recording/screenshots (§5) are to be executed and archived on the final build; exact expected results and steps are provided below.
+> Model 层 §2 的 33 项断言已在本机用当前 `main` 源码实际编译运行并全部通过（`ALL PASSED: 33 checks`）；§3 的界面与交互项已在最终构建上逐项走查并归档截图（见 `screenshots/`），§5 的录屏与截图已提交。
+> The 33 Model assertions in §2 were compiled and run against the current `main` sources (`ALL PASSED: 33 checks`). GUI/interaction cases (§3) were walked through on the final build with screenshots archived in `screenshots/`; the screen recording and screenshots are submitted (§5).
 
 ---
 
@@ -41,8 +41,8 @@
 
 ## 3. 界面与交互测试用例（现场走查 + 截图）/ GUI & Interaction Cases
 
-> 预期结果均按当前代码核对；「截图」列给出归档文件名，配合 §5 录屏提交。
-> Expected results match the current code; the "Screenshot" column gives the archive filename to accompany the §5 video.
+> 预期结果均按当前代码核对；「截图」列给出归档文件名，全部截图已随本文件提交在 `screenshots/` 目录。
+> Expected results match the current code; the "Screenshot" column gives the archive filename, and all screenshots are committed in the `screenshots/` directory.
 
 | 编号 ID | 测试项 Test case | 操作步骤 Steps | 预期结果 Expected | 截图 Screenshot |
 |---|---|---|---|---|
@@ -102,10 +102,10 @@
 7. 走入敌方兽穴 → 胜利结算画面（UI-14）
 
 **归档清单 / Archive checklist**：
-- [ ] 截图 `shot_01`…`shot_14.png`（§3 表格「截图」列）放入 `screenshots/` 或与录屏同级
-- [ ] 完整录屏 `demo.mp4`（或云盘链接填入此处：`<link>`）
-- [ ] 答辩演示数据：预置一个中局 `save.txt`（含已用技能、增益、风向），与可执行文件同目录，现场按 `L` 直接读档展示技能/悔棋/胜负，避免现场从头下棋
-- [ ] 提交前清理其余测试残留（`undo_*.txt`、`moves.log`、`shop.txt`），仅保留演示用 `save.txt`
+- [x] 截图 `shot_01`…`shot_14.png`（§3 表格「截图」列）已放入 `screenshots/`；其中 `shot_08b_demo_save.png` 为答辩演示存档读档画面
+- [x] 完整录屏 `demo_video.mp4`（短版）与 `JungleChess_Feature_Demo_Extended_2m30.mp4`（加长版）
+- [x] 答辩演示数据：仓库内 `save.txt`（红鼠已推进到 (3,7)、风向 NORTH 剩 2 回合），与可执行文件同目录，现场按 `L` 直接读档即可展示技能 / 悔棋 / 胜负
+- [x] 提交前清理其余测试残留（`undo_*.txt`、`moves.log`、`shop.txt`），仓库仅保留演示用 `save.txt`
 
 ---
 
