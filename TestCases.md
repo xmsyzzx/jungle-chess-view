@@ -85,6 +85,26 @@
 | 13 | 皮肤输入 | 未打满 3 局时 `REDEEM`/`SKIN`/`X` | 不生效 |
 | 14 | 键位输入 | 长按快捷键 | 不连发，仅单键按下触发一次 |
 
+### 4.1 键盘快捷键实测 / Keyboard Shortcut Verification
+
+> 快捷键在**对局中与结束态**生效（`phase_ == PHASE_PLAYING || PHASE_OVER`），菜单页与暂停页一律忽略。
+> 键位表为数据驱动结构（`GameController.cpp` 的 `HOTKEYS[]`，形如 `{按键, 成员函数指针}`），与面板按钮复用同一批动作函数，因此键位与按钮行为完全一致。
+
+| 键 Key | 动作 Action | 实测结果 Verified Result | 截图 Screenshot |
+|---|---|---|---|
+| `R` | 重开本局 `restartRound` | 棋盘复位至初始布局、`STEP` 归 0、`TURN` 回到 `RED`、`MOVE LOG` 清空、`UNDO` 置灰 | `key_r_restart.png` |
+| `S` | 存档 `doSave` | `save.txt` 被重写（文件修改时间更新） | — |
+| `L` | 读档 `doLoad` | 恢复上次存档局面 | `shot_08b_demo_save.png` |
+| `U` | 悔棋 `doUndo` | 回滚到上一手（技能增益与风向一并回滚） | `shot_09_undo.png` |
+| `N` | 切换人机 `toggleAi` | 人机/双人模式切换 | — |
+| `X` | 切换皮肤 `toggleSkin` | 圣诞皮肤开关（需先解锁） | `shot_11_xmas.png` |
+| `1` / `2` | 技能瞄准 `armShield` / `armPower` | 右侧技能卡对应按钮高亮，进入选目标状态 | `shot_05_shield.png` |
+| `ESC` | 暂停 / 继续 `openPause` / `resumeGame` | 暂停页弹出，棋盘与 AI 全部冻结；再按恢复 | `key_esc_pause.png` |
+
+> 实测方式：以 Windows 硬件扫描码投递 `WM_KEYDOWN`（与真实键盘等价），并用「文件修改时间变化 / 界面状态变化」双重判定。
+> 附注：raylib 的按键状态由窗口消息回调 `HandleKey()` 从 `WM_KEYDOWN` 的扫描码查表得出（`keyboardKeyFromScancode[]`），
+> 因此**字符消息（`WM_CHAR`）不会触发快捷键**——这是引擎层的输入机制，与游戏逻辑无关。
+
 ---
 
 ## 5. 完整玩法演示录屏与截图归档 / Screen Recording & Screenshots
@@ -103,6 +123,7 @@
 
 **归档清单 / Archive checklist**：
 - [x] 截图 `shot_01_title.png`…`shot_14_win.png`（§3 表格「截图」列，共 15 张）已放入 `screenshots/`；其中 `shot_08b_demo_save.png` 为答辩演示存档读档画面
+- [x] 键盘快捷键实测截图 `key_r_restart.png`（`R` 重开复位）与 `key_esc_pause.png`（`ESC` 暂停）放入 `screenshots/`，对应 §4.1 快捷键验证表
 - [x] 完整录屏 `demo_video.mp4`（短版）与 `JungleChess_Feature_Demo_Extended_2m30.mp4`（加长版）
 - [x] 答辩演示数据：仓库内 `save.txt`（红鼠已推进到 (3,7)、风向 NORTH 剩 2 回合），与可执行文件同目录，现场按 `L` 直接读档即可展示技能 / 悔棋 / 胜负
 - [x] 提交前清理其余测试残留（`undo_*.txt`、`moves.log`、`shop.txt`），仓库仅保留演示用 `save.txt`
