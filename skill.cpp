@@ -107,6 +107,14 @@ bool skill::useskill(side s, int id, int x, int y) {
     for (std::map<const piece*, buff*>::iterator it = buffs_.begin(); it != buffs_.end(); ++it)
         if (it->first == p && it->second->kind() == want) return false;
 
+    // 一只兽在 buffs_ 中只占一个槽位：先释放旧增益再挂新的，
+    // 否则「先 POWER 后 SHIELD」会覆盖指针而不 delete（内存泄漏）。
+    std::map<const piece*, buff*>::iterator old = buffs_.find(p);
+    if (old != buffs_.end()) {
+        delete old->second;
+        buffs_.erase(old);
+    }
+
     if (id == SKILL_SHIELD) buffs_[p] = new shieldbuff(BUFF_TURNS);
     else                    buffs_[p] = new powerbuff(POWER_BONUS, BUFF_TURNS);
 
