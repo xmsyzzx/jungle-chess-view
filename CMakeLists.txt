@@ -1,11 +1,11 @@
 # Optional build config for "Open Folder" in Visual Studio (CMake).
-# ⚠️ 2026-12-27: paths fixed for Kylie's machine (raylib offline package lives in
-#    Desktop\C++\raylib-test); Model implementation stand-ins added to the file
-#    list (piece/board/game/saveload .cpp —— replace with A's real files later).
+# raylib 的离线包在本机 Desktop\C++\raylib-test 下（路径见下方 RAYLIB_SRC/RAYLIB_LIB）。
 cmake_minimum_required(VERSION 3.20)
 project(JungleChess LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 14)
+# 与 build.bat 的 /std:c++17 保持一致（Model/Controller 用了 C++17 特性）
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(jungle
     main.cpp
