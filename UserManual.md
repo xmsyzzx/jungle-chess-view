@@ -1,8 +1,8 @@
 # 斗兽棋 C++ 项目 —— 用户手册 / User Manual
 
-> 课程：C++ Programming｜对应评分项：User Manual（20 分）｜版本 v4（精炼版，对应最新技能版代码）
-> **阅读路线**：普通用户读 §1–§3 即可上手；**测试与答辩前必读 §7**——所有操作与输入限制集中在该节，程序行为均为设计约束，触发属正常表现，不是 bug。
-> Course deliverable: User Manual (20 pts). Regular users only need §1–§3; **read §7 before testing** — all operation/input restrictions live there. Enforced behaviour is by design, not bugs.
+> 斗兽棋（Jungle Chess）C++ 项目｜版本 v4（对应最新技能版代码）
+> **阅读路线**：§1–§3 涵盖安装与操作说明；**§7 集中列出所有操作与输入限制**——程序行为均为设计约束，触发属正常表现，不是 bug。
+> Jungle Chess C++ project, v4 (matches the latest skills build). §1–§3 cover setup and controls; **§7 lists all operation and input restrictions** — enforced behaviour is by design, not bugs.
 
 ---
 
@@ -71,10 +71,10 @@ Shortcuts share the panel buttons' action logic, work only in play and game-over
 - 悔棋 `U`：人机模式连电脑那步一起撤，退回「轮到红方」才停；可无限回退到本局起点，输了也能悔棋复活。`RESTART` 与 `L` 清空快照栈。
 - 商店按「打完的局数」计（不分胜负平），累计不归零、兑换不消耗；满 3 局点 `REDEEM` 解锁，`SKIN`/`X` 装备或卸下。
 
-## 7. 操作与输入限制（评分重点）/ Operation & Input Restrictions
+## 7. 操作与输入限制 / Operation & Input Restrictions
 
-> 以下限制由程序强制执行，触发时属正常行为，**不是 bug**。「强制点」列给出承担校验的模块——规则全部收敛在 Model，Controller 只做分发，View 只做展示，与设计说明书一致。
-> All restrictions are enforced by design. "Enforced by" names the module that owns each check — rule validation is centralized in the Model; the Controller only dispatches and the View only displays (matches the Design Specification).
+> 以下限制由程序强制执行，触发时属正常行为，**不是 bug**。「强制点」列给出承担校验的模块——规则校验全部收敛在 Model，Controller 只做分发，View 只做展示。
+> All restrictions are enforced by design. "Enforced by" names the module that owns each check — rule validation is centralized in the Model; the Controller only dispatches and the View only displays.
 
 | # | 限制 / Restriction | 触发表现 / Behaviour | 强制点 / Enforced by |
 |---|---|---|---|
