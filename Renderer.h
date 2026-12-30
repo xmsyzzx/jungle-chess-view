@@ -4,56 +4,12 @@
 //        const& and never modifies Game / Board.
 //  Files: Renderer.h (declaration) + Renderer.cpp (implementation)
 //
-//  v2  Textured build. Terrain and pieces use PNGs from assets/,
-//      with procedural water ripples / grass detail / badge shading on top.
-//      A missing texture falls back to flat colours; nothing crashes.
-//  v3  Brighter soft palette + presentation animations.
-//      Selected piece "lifts up"; moves use interpolated glide + parabolic
-//      arc, so nothing teleports. Animation state is private to the View,
-//      detected from read-only snapshots; the Controller needs no changes.
-//  v4  Win celebration: low-saturation confetti only (thin ribbons + small
-//      paper bits slowly falling and spinning, no characters, no new deps),
-//      plus card shadow / outline, corner stars, thin text rules, concentric
-//      halos, soft light dots and twinkling sparkles; plays assets/win.wav,
-//      an original cute 8-bit tune, once, through the raylib audio module.
-//  v8  Status panel becomes a step-by-step status display: SAVE / LOAD
-//      buttons removed, SELECTED / LAST MOVE / MOVE LOG added. All text is
-//      fed by the Controller, the View computes no rules and reads no saves.
-//      Move targets distinguish "can move" (soft green frame) from
-//      "can capture" (clay-orange double ring + threat ring on the victim).
-//      Two optional display setters: setCaptureTargets / setMoveLog.
-//  v9  Status panel gets a RESTART button (English only, hit test for C),
-//      and six move sound effects classified from the read-only board:
-//      STEP / SWIM / RIVER / TRAP / CAPTURE / DEN. Portrait is centred in badge.
-//      Every user-facing string in the View is English.
-//  v12  The den cell shows a pixel throne (assets/throne.png); entering it
-//       plays an ascending "deng deng deng deng" coronation sound. Terrain
-//       still comes from board.isden, never hardcoded coordinates.
-//  v14  Optional Christmas skin: Controller calls setChristmasSkin(true)
-//       after a shop redemption. The View only swaps textures (snow / ice /
-//       Santa hat) and never stores points or unlock state.
-//  v16  Window enlarged to 1000x900; a bottom CHRISTMAS SHOP strip shows
-//       POINTS / 3, unlock state and REDEEM + SKIN buttons. setshopinfo()
-//       receives Controller-owned shop state; display only.
-//  v15  SAVE / LOAD / UNDO / AI buttons restored alongside RESTART (five
-//       English buttons in one aligned row group). hit*Button() are real hit
-//       tests now; UNDO dims when no snapshot, AI lights up in AI mode.
-//  v17  Front-end main menu, drawn entirely by the View (presentation only):
-//       big JUNGLE CHESS title card with pixel animal portraits, START GAME,
-//       a SKIN picker (NORMAL / CHRISTMAS, locked until redeemed) and QUIT.
-//       START opens a mode picker: TWO PLAYERS (hot-seat) or VS COMPUTER.
-//       The Controller owns the menu page, mode and skin; the View only draws
-//       and reports which menu button was hit. ESC in-game returns to the menu.
-//  v18  Menu restyle: warm orange pixel-art look. The original animal head
-//       textures sit above the centred JUNGLE CHESS title; every button moves
-//       to the bottom of the window. Text is drawn as chunky pixel glyphs
-//       (no font dependency) and buttons are hard-edged pixel panels.
-//      setskillarmed(-1/1/2) is the presentation-only hand-off for C.
-//      Keep A's skill.h beside the other Model headers when using that branch.
-//  v22  The right-side skill card gains clickable SHIELD / POWER buttons;
-//       hitShieldButton() / hitPowerButton() report hits, skillArmed_ highlights
-//       the armed one and usesleft() dims them. The Controller owns the cast
-//       action; the View still never modifies Model.
+//  Draws: textured board with terrain/piece PNGs (missing assets fall back
+//  to flat colours), move/capture highlight, step animations, win confetti,
+//  main menu (title / rule / mode / pause), status panel with buttons,
+//  right-side skill card (SHIELD / POWER) and the Christmas shop strip.
+//  All button hit tests are static pure-geometry helpers; every action
+//  (save / load / cast / shop) belongs to the Controller.
 // ============================================================
 #ifndef RENDERER_H
 #define RENDERER_H
@@ -88,12 +44,9 @@ struct StatusButton { int x, y, w, h; const char* label; };
 
 #ifdef RENDERER_USE_RAYLIB
 #include "raylib.h"     // Only the graphical backend depends on Raylib
-// raylib.h defines RED / BLUE as colour macros and PI as a numeric macro.
-// A's Model uses RED / BLUE as enum values of `side`, and the View declares
-// its own PI constant, so those three convenience macros must be dropped
-// right here; otherwise `s == RED` and `const float PI = ...` fail to compile
-// (MSVC C2676 / C2059). The View uses its own C_* palette, never raylib's
-// colour macros, so nothing else in this file depends on them.
+// raylib.h defines RED / BLUE / PI as macros, which collide with A's
+// `side` enum and the View's own PI constant - drop them here.
+// The View uses its own C_* palette, never raylib's colour macros.
 #undef RED
 #undef BLUE
 #undef PI
@@ -159,7 +112,7 @@ public:
     void render(const Game& game, int stepCount = -1);  // Main entry point
 
     // ---- v17 Main menu (presentation only; Controller owns the flow) ----
-    // 0 title, 1 rule picker, 2 PvP/PvE, 3 pause. C owns this flow.
+    // 0 title, 1 rule picker, 2 PvP/PvE, 3 pause.
     // renderMenu() takes over BeginDrawing/EndDrawing, so the Controller calls
     // it INSTEAD of render() while a menu page is active (no Model is touched).
     enum MenuPage { MENU_TITLE = 0, MENU_RULE = 1, MENU_MODE = 2, MENU_PAUSE = 3 };
@@ -200,11 +153,8 @@ public:
     static void cellToPixel(int x, int y, int& px, int& py);
     // v15: five status-panel buttons, all English, drawn by the View.
     // The View only draws them and reports hits; every action (save / load /
-    // restart / undo / AI toggle) belongs to the Controller. Keep these
-    // rectangles in sync with GameController::BUTTONS:
-    //   SAVE    (620,612, 68,40)   LOAD  (696,612, 68,40)
-    //   UNDO    (772,612, 68,40)   AI    (620,660, 68,40)
-    //   RESTART (696,660,144,40)
+    // restart / undo / AI toggle) belongs to the Controller. Rectangles are
+    // defined once in Renderer.cpp (STATUS_BTNS) and shared by hit tests.
     static bool hitRestartButton(int px, int py);
     static bool hitSaveButton(int px, int py);
     static bool hitLoadButton(int px, int py);
@@ -216,11 +166,10 @@ public:
     // are owned by the Controller (same rule as the five status buttons).
     static bool hitRedeemButton(int px, int py);
     static bool hitSkinButton(int px, int py);
-    // v22: clickable SHIELD / POWER buttons inside the right-side skill card.
-    //   In VS COMPUTER (aiMode_) only the human's RED pair is shown:
-    //   SHIELD (628,226,128,24)  POWER (764,226,128,24) in 1000x900 logical
-    //   coordinates; C routes hits to armShield()/armPower(), the View draws
-    //   the buttons and their armed/disabled states.
+    // v22: clickable SHIELD / POWER buttons inside the right-side skill card
+    // (VS COMPUTER shows the human RED pair; TWO PLAYERS gives both sides
+    // their own pair). C routes hits to armSkill(); the View draws the
+    // buttons and their armed / disabled states.
     static bool hitShieldButton(int px, int py);
     static bool hitPowerButton(int px, int py);
     //   In TWO PLAYERS both sides get their own SHIELD / POWER pair.
@@ -239,20 +188,17 @@ public:
     void adjustMusicVolume(int step);        // Accepts +/-1 detent or +/-10 percent
     int musicVolume() const;                 // 0..100, for the pause UI
     bool musicMuted() const;                 // Button caption / unavailable audio
-    // [Compat] Controller v3 pushes its own UI state once per frame.
-    // Maps onto the View's selection state and two small status flags;
-    // the View still computes no rules and never writes to the Model.
+    // [Compat] Controller pushes its own UI state once per frame; the View
+    // still computes no rules and never writes to the Model.
     void setctrlinfo(bool hasSel, int x, int y, bool aiMode, bool canUndo);
     // [Optional] Christmas skin: pure presentation switch. The Controller owns
     // points / shop / unlock; the View only swaps terrain and hat textures.
     void setChristmasSkin(bool on);
     // v16: Controller pushes shop state once per frame (display only):
-    // points = completed games / accumulated points, unlocked = redeemed,
-    // equipped = Christmas skin currently on. Also drives setChristmasSkin.
+    // points = completed games, unlocked = redeemed, equipped = skin on.
     void setshopinfo(int points, bool unlocked, bool equipped);
-    // v19: skill-targeting prompt only. Values are the visible hotkey numbers:
-    // -1 = none, 1 = SHIELD, 2 = POWER. A's skillid enum is 0/1, so C passes
-    // skillarmed_ < 0 ? -1 : skillarmed_ + 1. No skill is cast by the View.
+    // v19: skill-targeting prompt only, in visible hotkey numbers:
+    // -1 = none, 1 = SHIELD, 2 = POWER (A's skillid is 0/1, so C adds +1).
     void setskillarmed(int id);
 #ifdef RENDERER_VISUAL_TEST
     void setWindPreviewStyle(int style); // Compatibility no-op for visual tests.

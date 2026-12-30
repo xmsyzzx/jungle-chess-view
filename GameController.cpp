@@ -1,5 +1,5 @@
 // ============================================================
-// GameController.cpp —— 控制器实现（成员 C）· v7
+// GameController.cpp —— 控制器实现（成员 C）
 // 数据流（唯一正确方向）：
 //   菜单：鼠标 → handleMenuClick → startRound(定人机模式)
 //   对局：出招者(人类/电脑) → movePhase → doTryMove → game_.trymove(改数据)
@@ -36,17 +36,16 @@ namespace {
         }
     }
 
-    // ---- Controller 自有的商店规则（严格按 B 的 View 语义）----
-    // View 的文案是 "PLAY 3 GAMES TO UNLOCK THE CHRISTMAS SKIN" / "REDEEM AT
-    // 3 POINTS"，画 3 个进度点、显示 "POINTS x / 3"，SHOP_COST = 3。
-    // 因此这里的积分语义 = 打完的局数：每完成一局（不论胜负平局）+1，
+    // ---- Controller 自有的商店规则（与 B 的 View 文案严格一致）----
+    // 积分语义 = 打完的局数：每完成一局（不论胜负平）+1，
     // 攒够 3 局可兑换圣诞皮肤；进度累计不归零，兑换也不消耗进度。
     const int SHOP_COST = 3;   // 与 View 的 SHOP_COST 一致（进度点个数 / 兑换门槛）
 
     // 商店状态文件：连胜进度与解锁跨程序重启保留（文件 I/O 评分点）
     const char* const SHOP_PATH = "shop.txt";
 
-    // 电脑"困死"看门狗阈值：2 × AI 思考冷却(60 帧) = 120 帧仍不出手 → 判负
+    // 电脑"困死"看门狗阈值：约 2.5 × AI 思考冷却（THINK_FRAMES = 45 帧），
+    // 留出余量；超时仍不出手 → 请 Model 判胜负
     const int STUCK_LIMIT_FRAMES = 120;
 }
 
@@ -65,7 +64,6 @@ GameController::GameController(game& g, renderer& r)
 // ------------------------------------------------------------
 // 商店状态持久化（文件 I/O）
 //   shop.txt 格式：两行 ASCII —— "points <n>" / "unlocked <0|1>"
-//   points 存的是"已玩局数"，满 3 局可兑换圣诞皮肤
 // ------------------------------------------------------------
 void GameController::loadShopState() {
     std::ifstream f(SHOP_PATH);
@@ -174,7 +172,7 @@ void GameController::movePhase() {
 
     // 人机模式下电脑迟迟不出手（理论上只在"蓝方被困死"发生）
     // → 请 Model 判胜负（Provider 只产棋不判胜负，分工如此）
-    // 阈值 = 2 × AI 思考冷却(60 帧)：超过两倍冷却仍无棋可走，判定为困死
+    // 阈值见 STUCK_LIMIT_FRAMES：超过约 2.5 倍 AI 冷却仍无棋可走，判定为困死
     if (aimode_ && game_.getcurrentside() == BLUE && ++stuckframes_ > STUCK_LIMIT_FRAMES) {
         game_.checkwin();
         stuckframes_ = 0;
@@ -436,9 +434,8 @@ bool GameController::doTrySkill(int id, int x, int y) {
 bool GameController::doTryMove(int fx, int fy, int tx, int ty) {
     piece* victim = game_.getboard().pieceat(tx, ty);    // 走之前先记下目标格的兽
 
-    // 1. 走子前拍快照：悔棋 = 回滚到这个文件（复用 A 的存档接口，零新增规则）
-    //    文件名按栈深编号：悔棋弹栈后同名文件会被下次快照覆盖，不积累垃圾
-    //    A 的 V2 存档把技能状态（buff/风向）也序列化了 → 悔棋连增益一起回滚
+    // 1. 走子前拍快照：A 的 V2 存档含技能/风向状态 → 悔棋连增益一起回滚
+    //    文件名按栈深编号，弹栈后同名文件被下次快照覆盖，不积累垃圾
     std::string snap = std::string("undo_") + std::to_string(undostack_.size()) + ".txt";
     saveload::save(game_, snap);
 
@@ -486,14 +483,10 @@ void GameController::processTurn() {
         hasselection_ = false;
         targets_.clear(); caps_.clear();
         skillarmed_ = -1;
-        // 结束态停在棋盘上（不切到暂停页）：View 的胜利画面（结算卡 + 彩带 +
-        // 胜利音乐）是靠 render(game_) 里检测 isover() 触发的，切走就没了。
-        // 玩家按 ESC / 点 MENU 才进暂停页（那里有 MAIN MENU 等出口）。
+        // 结束态停在棋盘上（不切到暂停页）：View 的胜利画面靠 render(game_)
+        // 里检测 isover() 触发，切走就没了；按 ESC / 点 MENU 才进暂停页。
         phase_ = PHASE_OVER;
-        // 商店规则（严格按 B 的 View 语义）："PLAY 3 GAMES TO UNLOCK" ——
-        // 每打完一局（不论胜负平局）算 1 局，攒够 3 局可兑换圣诞皮肤。
-        // points_ 是给 View 显示的进度副本（0..3 封顶，View 画 3 个进度点）。
-        // 进度累计不归零（不是连胜制），兑换也不消耗进度。
+        // 商店规则：每打完一局 +1（0..3 封顶，累计不归零、兑换不消耗）
         if (points_ < SHOP_COST) ++points_;
         saveShopState();            // 立刻落盘，重启也不丢进度
         // 谁赢不用我画 —— B 的胜利画面读 game_.getstate()/getwinner() 显示

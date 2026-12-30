@@ -2,29 +2,23 @@
 #define GAME_CONTROLLER_H
 
 // ============================================================
-// GameController —— 成员 C（Controller：交互 + 调度）· v7
+// GameController —— 成员 C（Controller：交互 + 调度）
 // 职责：做"桥梁"。接收输入 → 调 Model 改数据 → 让 View 刷新。
 // 铁律：数据流单向，Controller 是 Model 和 View 之间唯一的连接点。
 //
-// v7：全面对接 B 的 Renderer v20（菜单 v17/v18 + 规则页 + 暂停页 + 技能 UI）
-//     与 A 的技能系统（skill.h / useskill）。
-//
 // 【Controller 拥有的三块状态，View 只展示、Model 不感知】
-//   1. 屏幕流转（四页菜单 + 对局 + 暂停）
-//        MENU_TITLE → MENU_RULE(CLASSIC/SKILLS) → MENU_MODE(PVP/PVE) → 对局
-//        对局中按 ESC 或点 MENU → MENU_PAUSE（继续 / 回主菜单 / 音量 / 静音）
+//   1. 屏幕流转：MENU_TITLE → MENU_RULE(CLASSIC/SKILLS) → MENU_MODE(PVP/PVE)
+//        → 对局；对局中按 ESC 或点 MENU → MENU_PAUSE（棋盘与 AI 全冻结）
 //   2. 规则与技能：skillmode_（经典/技能）决定技能是否可用；
-//        skillarmed_（瞄准中）每帧推给 View（setskillarmed：-1/1/2），
-//        View 据此高亮右侧技能卡的 SHIELD / POWER 按钮与己方可选兽；
-//        两个鼠标按钮与 1/2 键共用 armShield/armPower，不复制技能逻辑
+//        skillarmed_（瞄准中）每帧推给 View 高亮按钮与可选兽；
+//        鼠标按钮与 1/2 键共用 armShield/armPower，不复制技能逻辑
 //   3. 商店与皮肤：积分 / 解锁 / 装备，每帧 setshopinfo 推送
 //
-// 【沿用 v5/v6 的机制】
+// 【机制】
 //   · 策略模式出招者（moveprovider.h）：人类 / 电脑可互换
 //   · 统一走子管道 doTryMove：快照 → trymove → 入栈 → 记谱 → 判胜换边
 //   · 悔棋快照栈（复用 A 的存档接口，含技能状态）
-//   · 键位指令表（数据驱动）
-//   · 四相主循环：inputPhase → movePhase → uiPhase → viewPhase
+//   · 键位指令表（数据驱动）；四相主循环 input → move → ui → view
 // ============================================================
 
 #include <string>
@@ -82,10 +76,8 @@ private:
     int  skillarmed_;     // 瞄准中的技能：A 的 skillid(0/1)，-1=无
 
     // ---- 商店与皮肤 ----
-    // 兑换规则（严格按 B 的 View 语义）：打完 3 局即可兑换圣诞皮肤。
-    // View 文案 "PLAY 3 GAMES TO UNLOCK THE CHRISTMAS SKIN"，画 3 个进度点、
-    // 显示 "POINTS x / 3"。points_ 即"已玩局数"，0..3 封顶后不再增长；
-    // 兑换不消耗进度（解锁后保持 3/3）。
+    // 规则（与 B 的 View 文案一致）：points_ = 已玩局数（0..3 封顶），
+    // 满 3 局可兑换；兑换不消耗进度（解锁后保持 3/3）。
     int  points_;         // 已玩局数（显示用，0..3）
     bool unlocked_;       // 皮肤是否已兑换
     bool equipped_;       // 是否装备圣诞皮肤
