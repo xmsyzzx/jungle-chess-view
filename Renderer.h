@@ -214,8 +214,11 @@ public:
     void setMoveLog(const std::vector<std::string>& lines);
 
     // ---- Layout constants (public so C can align its coordinate maths) ----
-    static const int COLS = 7;
-    static const int ROWS = 9;
+    // COLS / ROWS are borrowed from the Model board: the board size is a
+    // domain fact of the game, so it is defined once in Model and the View
+    // only reads it. The View never decides how big the board is.
+    static const int COLS = board::COLS;
+    static const int ROWS = board::ROWS;
     static const int CELL = 72;
     static const int BOARD_X = 60;
     static const int BOARD_Y = 60;

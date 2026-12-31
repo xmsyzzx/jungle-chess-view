@@ -388,8 +388,10 @@ void GameController::onCellClicked(int x, int y) {
 void GameController::refreshTargets() {
     targets_.clear();
     caps_.clear();
-    for (int tx = 0; tx < renderer::COLS; ++tx) {
-        for (int ty = 0; ty < renderer::ROWS; ++ty) {
+    // 棋盘尺寸问 Model（board::COLS/ROWS），不问 View：尺寸是棋盘的领域事实，
+    // Controller 反过来依赖 View 拿它属于倒置依赖，会破坏 MVC 的依赖方向。
+    for (int tx = 0; tx < board::COLS; ++tx) {
+        for (int ty = 0; ty < board::ROWS; ++ty) {
             if (!game_.islegalmove(selx_, sely_, tx, ty)) continue;
             targets_.push_back(std::make_pair(tx, ty));
             piece* d = game_.getboard().pieceat(tx, ty);

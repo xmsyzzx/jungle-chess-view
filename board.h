@@ -16,8 +16,15 @@ struct cell {
 };
 
 class board {
+public:
+    // 棋盘尺寸：7 列 x 9 行。这是本尺寸在全项目里的【唯一定义处】——
+    // View 的布局常量与 Controller 的棋盘遍历都引用它，
+    // 避免同一个数字散落在三个层里各写一遍。
+    static const int COLS = 7;
+    static const int ROWS = 9;
+
 private:
-    std::array<std::array<cell, 9>, 7> grid_;
+    std::array<std::array<cell, ROWS>, COLS> grid_;
 
 public:
     cell& getcell(int, int);
